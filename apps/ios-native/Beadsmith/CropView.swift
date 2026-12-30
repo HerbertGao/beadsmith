@@ -69,7 +69,7 @@ struct CropView: View {
     }
 
     private func displayImage(from raw: UIImage) -> UIImage {
-        guard var img = raw.normalizedBitmap() ?? raw else { return raw }
+        var img = raw.normalizedBitmap() ?? raw
         if quarterTurns != 0 {
             img = img.bitmapRotated(quarterTurns: quarterTurns) ?? img
         }
@@ -81,7 +81,12 @@ struct CropView: View {
 
     private func confirmCrop() {
         guard let data = app.pickedImageData, let raw = UIImage(data: data) else { return }
-        guard let normalized = raw.normalizedBitmap() ?? raw.cgImage.map({ UIImage(cgImage: $0) }) else {
+        let normalized: UIImage
+        if let bitmap = raw.normalizedBitmap() {
+            normalized = bitmap
+        } else if let cg = raw.cgImage {
+            normalized = UIImage(cgImage: cg)
+        } else {
             errorMessage = "无法读取图片"
             return
         }
@@ -137,14 +142,11 @@ private struct CropPreview: View {
 
     var body: some View {
         GeometryReader { geo in
-            let maxW = geo.size.width
-            let maxH = geo.size.height
-            var frameW = maxW
-            var frameH = frameW / aspect
-            if frameH > maxH {
-                frameH = maxH
-                frameW = frameH * aspect
-            }
+            let frameSize = CropGeometry.cropFrameSize(
+                maxWidth: geo.size.width,
+                maxHeight: geo.size.height,
+                aspect: aspect
+            )
             ZStack {
                 Color.black.opacity(0.85)
                 Image(uiImage: image)
@@ -152,14 +154,14 @@ private struct CropPreview: View {
                     .scaledToFill()
                     .scaleEffect(zoom)
                     .offset(pan)
-                    .frame(width: frameW, height: frameH)
+                    .frame(width: frameSize.width, height: frameSize.height)
                     .clipped()
                     .overlay {
                         RoundedRectangle(cornerRadius: 4)
                             .stroke(Color.white.opacity(0.9), lineWidth: 2)
                     }
             }
-            .frame(width: maxW, height: maxH)
+            .frame(width: geo.size.width, height: geo.size.height)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture()

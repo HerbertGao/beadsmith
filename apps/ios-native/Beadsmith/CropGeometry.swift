@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 struct CropRect: Equatable {
@@ -8,6 +9,19 @@ struct CropRect: Equatable {
 }
 
 enum CropGeometry {
+    /// Largest axis-aligned crop frame with given aspect ratio inside the container (preview UI).
+    static func cropFrameSize(maxWidth: CGFloat, maxHeight: CGFloat, aspect: Double) -> CGSize {
+        let maxW = maxWidth
+        let maxH = maxHeight
+        var frameW = maxW
+        var frameH = frameW / CGFloat(aspect)
+        if frameH > maxH {
+            frameH = maxH
+            frameW = frameH * CGFloat(aspect)
+        }
+        return CGSize(width: frameW, height: frameH)
+    }
+
     /// Matches Flutter `computeCropRect` (oriented-image space).
     static func computeCropRect(
         srcWidth: Int,
