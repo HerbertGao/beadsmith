@@ -75,6 +75,8 @@ jobs:
       - run: brew install xcodegen
       - run: xcodegen generate
         working-directory: apps/ios-native
+      - run: bash scripts/ensure-ipad-orientations.sh
+        working-directory: apps/ios-native
       - run: bash scripts/verify-plist-orientations.sh
         working-directory: apps/ios-native
       # Xcode treats OTHER_LDFLAGS static libs as build inputs; seed the file

@@ -10,16 +10,16 @@ if ! /usr/bin/plutil -lint "$PLIST" >/dev/null; then
   exit 1
 fi
 
-require_key() {
-  local key="$1"
-  if ! /usr/bin/plutil -extract "$key" xml1 "$PLIST" >/dev/null 2>&1; then
-    echo "Missing Info.plist key: $key" >&2
-    exit 1
-  fi
-}
+if ! /usr/bin/grep -q '<key>UISupportedInterfaceOrientations</key>' "$PLIST"; then
+  echo "Missing Info.plist key: UISupportedInterfaceOrientations" >&2
+  exit 1
+fi
 
-require_key UISupportedInterfaceOrientations
-require_key UISupportedInterfaceOrientations~ipad
+# plutil -extract fails on device-variant keys containing '~'; use PlistBuddy or grep.
+if ! /usr/libexec/PlistBuddy -c "Print :UISupportedInterfaceOrientations~ipad" "$PLIST" >/dev/null 2>&1; then
+  echo "Missing Info.plist key: UISupportedInterfaceOrientations~ipad" >&2
+  exit 1
+fi
 
 for orient in \
   UIInterfaceOrientationPortrait \
@@ -33,9 +33,9 @@ do
   fi
 done
 
-iphone_portrait_count="$(/usr/bin/grep -c UIInterfaceOrientationPortrait "$PLIST" || true)"
-if [ "${iphone_portrait_count}" -lt 1 ]; then
-  echo "iPhone portrait orientation missing in $PLIST" >&2
+ipad_lines="$(/usr/libexec/PlistBuddy -c "Print :UISupportedInterfaceOrientations~ipad" "$PLIST" 2>/dev/null | /usr/bin/wc -l | tr -d ' ')"
+if [ "${ipad_lines:-0}" -lt 4 ]; then
+  echo "UISupportedInterfaceOrientations~ipad must list four orientations" >&2
   exit 1
 fi
 
