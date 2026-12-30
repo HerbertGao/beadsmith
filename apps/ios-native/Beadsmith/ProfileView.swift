@@ -74,7 +74,7 @@ struct PrivacyPolicyView: View {
 
     var body: some View {
         ScrollView {
-            Text(PrivacyContent.body(prefs: prefs))
+            Text(PrivacyContent.body(languageMode: prefs.languageMode))
                 .font(.body)
                 .foregroundStyle(BeadColors.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)

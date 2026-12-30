@@ -16,6 +16,18 @@ enum AppLanguageMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum AppLanguageResolution {
+  nonisolated static func usesChineseUI(_ mode: AppLanguageMode) -> Bool {
+        switch mode {
+        case .zhHans: return true
+        case .english: return false
+        case .system:
+            let lang = Locale.current.language.languageCode?.identifier ?? "en"
+            return lang.hasPrefix("zh")
+        }
+    }
+}
+
 @MainActor
 final class AppPreferences: ObservableObject {
     @Published var themeMode: AppThemeMode {
@@ -59,12 +71,6 @@ final class AppPreferences: ObservableObject {
     }
 
     var usesChineseUI: Bool {
-        switch languageMode {
-        case .zhHans: return true
-        case .english: return false
-        case .system:
-            let lang = Locale.current.language.languageCode?.identifier ?? "en"
-            return lang.hasPrefix("zh")
-        }
+        AppLanguageResolution.usesChineseUI(languageMode)
     }
 }

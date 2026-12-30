@@ -2,8 +2,8 @@ import SwiftUI
 
 /// Bilingual strings for tabs, favorites, profile, and privacy. Other screens may stay Chinese until localized.
 enum L10n {
-    static func t(_ key: Key, prefs: AppPreferences) -> String {
-        let zh = prefs.usesChineseUI
+    nonisolated static func t(_ key: Key, languageMode: AppLanguageMode) -> String {
+        let zh = AppLanguageResolution.usesChineseUI(languageMode)
         return zh ? key.zh : key.en
     }
 
@@ -128,6 +128,7 @@ extension EnvironmentValues {
     }
 }
 
+@MainActor
 func l10n(_ key: L10n.Key, prefs: AppPreferences) -> String {
-    L10n.t(key, prefs: prefs)
+    L10n.t(key, languageMode: prefs.languageMode)
 }

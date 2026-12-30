@@ -44,8 +44,7 @@ Questions? Reach the developer at heapcn@gmail.com.
         return english
     }
 
-    /// Privacy when language is follow system: Chinese locale → 中文正文，否则英文；缺失英文时已由 `usesChinese` 回退。
-    static func body(prefs: AppPreferences) -> String {
-        body(usesChinese: prefs.usesChineseUI)
+    static func body(languageMode: AppLanguageMode) -> String {
+        body(usesChinese: AppLanguageResolution.usesChineseUI(languageMode))
     }
 }
