@@ -11,6 +11,8 @@ struct CropView: View {
     @State private var flipH: Bool = false
     @State private var aspect: Double = 1
     @State private var errorMessage: String?
+    @State private var previewImage: UIImage?
+    @State private var trackedImageData: Data?
 
     private let aspectOptions: [(String, Double)] = [
         ("1:1", 1),
@@ -21,9 +23,8 @@ struct CropView: View {
 
     var body: some View {
         VStack {
-            if let data = app.pickedImageData, let base = UIImage(data: data) {
-                let preview = displayImage(from: base)
-                CropPreview(image: preview, aspect: aspect, zoom: zoom, pan: pan, zoomBase: $zoomBase, panBase: $panBase, zoomOut: $zoom, panOut: $pan)
+            if let previewImage {
+                CropPreview(image: previewImage, aspect: aspect, zoom: zoom, pan: pan, zoomBase: $zoomBase, panBase: $panBase, zoomOut: $zoom, panOut: $pan)
                     .frame(maxHeight: 420)
                     .padding()
                 Picker("比例", selection: $aspect) {
@@ -39,6 +40,8 @@ struct CropView: View {
                     Button("重置") { resetFraming() }
                 }
                 .buttonStyle(.bordered)
+            } else if app.pickedImageData != nil {
+                ProgressView("加载图片…")
             } else {
                 ContentUnavailableView("无图片", systemImage: "photo")
             }
@@ -53,10 +56,24 @@ struct CropView: View {
                 Button("完成") { confirmCrop() }
             }
         }
-        .onAppear {
+        .onAppear { syncImageSession() }
+        .onChange(of: app.pickedImageData) { _, _ in syncImageSession() }
+        .onChange(of: quarterTurns) { _, _ in refreshPreviewImage() }
+        .onChange(of: flipH) { _, _ in refreshPreviewImage() }
+    }
+
+    private func syncImageSession() {
+        guard let data = app.pickedImageData else {
+            previewImage = nil
+            trackedImageData = nil
+            return
+        }
+        if trackedImageData != data {
+            trackedImageData = data
             aspect = 1.0
             resetFraming()
         }
+        refreshPreviewImage()
     }
 
     private func resetFraming() {
@@ -66,9 +83,14 @@ struct CropView: View {
         panBase = .zero
         quarterTurns = 0
         flipH = false
+        refreshPreviewImage()
     }
 
-    private func displayImage(from raw: UIImage) -> UIImage {
+    private func refreshPreviewImage() {
+        guard let data = app.pickedImageData, let raw = UIImage(data: data) else {
+            previewImage = nil
+            return
+        }
         var img = raw.normalizedBitmap() ?? raw
         if quarterTurns != 0 {
             img = img.bitmapRotated(quarterTurns: quarterTurns) ?? img
@@ -76,29 +98,12 @@ struct CropView: View {
         if flipH {
             img = img.bitmapFlippedHorizontally() ?? img
         }
-        return img
+        previewImage = img
     }
 
     private func confirmCrop() {
-        guard let data = app.pickedImageData, let raw = UIImage(data: data) else { return }
-        let normalized: UIImage
-        if let bitmap = raw.normalizedBitmap() {
-            normalized = bitmap
-        } else if let cg = raw.cgImage {
-            normalized = UIImage(cgImage: cg)
-        } else {
+        guard let oriented = previewImage, let cg = oriented.cgImage else {
             errorMessage = "无法读取图片"
-            return
-        }
-        var oriented = normalized
-        if quarterTurns != 0 {
-            oriented = oriented.bitmapRotated(quarterTurns: quarterTurns) ?? oriented
-        }
-        if flipH {
-            oriented = oriented.bitmapFlippedHorizontally() ?? oriented
-        }
-        guard let cg = oriented.cgImage else {
-            errorMessage = "方向处理失败"
             return
         }
 

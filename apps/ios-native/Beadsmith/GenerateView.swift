@@ -133,7 +133,9 @@ struct GenerateView: View {
         syncingSizeFields = true
         widthText = "\(pair.width)"
         heightText = "\(pair.height)"
-        syncingSizeFields = false
+        Task { @MainActor in
+            syncingSizeFields = false
+        }
         if persistWidth {
             app.settings.width = pair.width
             app.persistSettings()
@@ -170,6 +172,7 @@ struct GenerateView: View {
         busy = true
         errorMessage = nil
         await Task.yield()
+        let flowId = app.flowGeneration
         let settings = app.settings
         let paletteId = settings.paletteId
         let maxField = UInt32(maxColorsText)
@@ -190,6 +193,7 @@ struct GenerateView: View {
                     generator: settings.generator
                 )
             }.value
+            guard flowId == app.flowGeneration, app.croppedImageData == cropped else { return }
             app.generateResult = GenerationResult(
                 output: output,
                 paletteJson: paletteJson,

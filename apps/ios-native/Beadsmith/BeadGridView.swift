@@ -4,7 +4,6 @@ struct BeadGridView: View {
     let pattern: BeadPatternDto
     let colors: [PaletteColorDto]
     let borderRings: UInt32
-    let gridPng: Data?
     @Binding var selectedCode: String?
 
     @State private var scale: CGFloat = 1
@@ -17,18 +16,15 @@ struct BeadGridView: View {
     }
 
     var body: some View {
-        if cellCount > 40_000, let gridPng, let ui = UIImage(data: gridPng) {
-            rasterGrid(image: ui)
-        } else {
-            vectorGrid
-        }
+        vectorGrid
     }
 
     private var vectorGrid: some View {
         let gridW = Int(pattern.width) + 2 * Int(borderRings)
         let gridH = Int(pattern.height) + 2 * Int(borderRings)
+        let minCell: CGFloat = cellCount > 40_000 ? 1 : 4
         return GeometryReader { geo in
-            let cell = max(4, min(geo.size.width / CGFloat(gridW), geo.size.height / CGFloat(gridH)))
+            let cell = max(minCell, min(geo.size.width / CGFloat(gridW), geo.size.height / CGFloat(gridH)))
             let contentW = cell * CGFloat(gridW)
             let contentH = cell * CGFloat(gridH)
             ScrollView([.horizontal, .vertical], showsIndicators: true) {
@@ -43,24 +39,14 @@ struct BeadGridView: View {
                             location: location,
                             cell: cell,
                             scale: scale,
+                            offset: offset,
+                            contentW: contentW,
+                            contentH: contentH,
                             gridW: gridW,
                             gridH: gridH
                         )
                     }
             }
-        }
-    }
-
-    private func rasterGrid(image: UIImage) -> some View {
-        ScrollView([.horizontal, .vertical]) {
-            Image(uiImage: image)
-                .interpolation(.none)
-                .resizable()
-                .scaledToFit()
-                .scaleEffect(scale)
-                .offset(offset)
-                .gesture(zoomGesture)
-                .simultaneousGesture(panGesture)
         }
     }
 
@@ -98,13 +84,27 @@ struct BeadGridView: View {
                 }
             }
         }
+        .drawingGroup(opaque: true)
     }
 
-    private func codeAt(location: CGPoint, cell: CGFloat, scale: CGFloat, gridW: Int, gridH: Int) -> String? {
-        let x = location.x / scale
-        let y = location.y / scale
-        let col = Int(x / cell)
-        let row = Int(y / cell)
+    private func codeAt(
+        location: CGPoint,
+        cell: CGFloat,
+        scale: CGFloat,
+        offset: CGSize,
+        contentW: CGFloat,
+        contentH: CGFloat,
+        gridW: Int,
+        gridH: Int
+    ) -> String? {
+        let center = CGPoint(x: contentW / 2, y: contentH / 2)
+        var p = CGPoint(x: location.x - offset.width, y: location.y - offset.height)
+        p = CGPoint(
+            x: center.x + (p.x - center.x) / scale,
+            y: center.y + (p.y - center.y) / scale
+        )
+        let col = Int(p.x / cell)
+        let row = Int(p.y / cell)
         guard col >= Int(borderRings), row >= Int(borderRings),
               col < Int(borderRings) + Int(pattern.width),
               row < Int(borderRings) + Int(pattern.height) else { return nil }

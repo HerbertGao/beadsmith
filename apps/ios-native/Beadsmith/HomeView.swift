@@ -33,9 +33,8 @@ struct HomeView: View {
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self) {
                     await MainActor.run {
+                        app.beginNewImageFlow()
                         app.pickedImageData = data
-                        app.croppedImageData = nil
-                        app.generateResult = nil
                         app.cropAspect = 1.0
                         app.path = [.crop]
                     }
