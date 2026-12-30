@@ -94,9 +94,9 @@ Useful flags (see `bead-cli generate --help`):
 
 ## Development & testing
 
-Contributors should read [AGENTS.md](AGENTS.md) for architecture rules, then
-[INIT.md](INIT.md) (product), [ARCHITECTURE.md](ARCHITECTURE.md) (internals), and
-[ROADMAP.md](ROADMAP.md) (milestones; project is at **M9**).
+Contributors should read [AGENTS.md](AGENTS.md), then
+[docs/architecture.md](docs/architecture.md) and
+[docs/development.md](docs/development.md).
 
 Common commands:
 
@@ -129,7 +129,8 @@ copy summary. Details, prerequisites, and platform build steps:
 [apps/mobile/README.md](apps/mobile/README.md).
 
 App Store / Google Play release signing and store upload are **not** set up in this repo yet
-(release builds still use placeholder Android signing; see `ROADMAP.md` Post-M9).
+(release builds still use placeholder Android signing; see `docs/development.md` and
+`apps/mobile/README.md`).
 
 ## License
 

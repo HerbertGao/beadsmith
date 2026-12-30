@@ -8,8 +8,8 @@ Beadsmith — a local-first pixel bead pattern generator. A reusable Rust engine
 (`bead-core`) turns images into bead-art patterns; thin frontends (CLI now,
 Flutter mobile) wrap it. Everything runs on-device; no backend.
 
-Read `INIT.md` (product), `ARCHITECTURE.md` (internals), and `ROADMAP.md`
-(milestones M0–M9) before non-trivial work. We are currently at **M9**.
+Read [docs/architecture.md](docs/architecture.md) before non-trivial engine or
+bridge work, and [docs/development.md](docs/development.md) for tests and CI.
 
 ## Layout
 
@@ -23,7 +23,7 @@ samples/            sample inputs
 tests/golden/       cross-platform golden fixtures
 ```
 
-## Hard rules (from ARCHITECTURE.md + ROADMAP.md)
+## Hard rules
 
 1. **`bead-core` knows nothing about UI, filesystem, Flutter, or platforms.**
    Data in (bytes, options, palette), data out (pattern, stats, images).
