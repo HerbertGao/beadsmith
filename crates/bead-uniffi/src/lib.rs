@@ -9,7 +9,7 @@ mod palettes;
 use bead_core::GeneratorKind as CoreGeneratorKind;
 use contract::{
     clamp_border_rings, locked_grid_pair, presets_for_aspect, validate_grid_dimensions, GridSize,
-    MAX_BORDER_RINGS, GRID_MAX, GRID_MIN,
+    GRID_MAX, GRID_MIN, MAX_BORDER_RINGS,
 };
 use palettes::{entry_or_default, BUILTIN_PALETTES};
 
@@ -143,11 +143,7 @@ pub fn normalize_settings(mut settings: GenerateSettingsDto) -> GenerateSettings
 }
 
 #[uniffi::export]
-pub fn compute_locked_grid_pair(
-    value: u32,
-    aspect: f64,
-    value_is_width: bool,
-) -> GridSizeDto {
+pub fn compute_locked_grid_pair(value: u32, aspect: f64, value_is_width: bool) -> GridSizeDto {
     grid_to_dto(locked_grid_pair(value, aspect, value_is_width))
 }
 
@@ -184,11 +180,10 @@ pub fn resolve_palette_id(palette_id: String) -> PaletteInfo {
 /// Parse palette JSON for grid rendering (engine order). Fails if JSON is invalid.
 #[uniffi::export]
 pub fn parse_palette_colors(palette_json: String) -> Result<Vec<PaletteColorDto>, BeadsmithError> {
-    let value: serde_json::Value = serde_json::from_str(&palette_json).map_err(|e| {
-        BeadsmithError::Validation {
+    let value: serde_json::Value =
+        serde_json::from_str(&palette_json).map_err(|e| BeadsmithError::Validation {
             message: format!("palette JSON parse failed: {e}"),
-        }
-    })?;
+        })?;
     let colors = value
         .get("colors")
         .and_then(|c| c.as_array())
@@ -197,22 +192,19 @@ pub fn parse_palette_colors(palette_json: String) -> Result<Vec<PaletteColorDto>
         })?;
     let mut out = Vec::with_capacity(colors.len());
     for c in colors {
-        let code = c
-            .get("code")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| BeadsmithError::Validation {
-                message: "palette color missing code".to_string(),
-            })?;
-        let name = c
-            .get("name")
-            .and_then(|v| v.as_str())
-            .unwrap_or(code);
-        let rgb = c
-            .get("rgb")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| BeadsmithError::Validation {
-                message: format!("palette color {code} missing rgb"),
-            })?;
+        let code =
+            c.get("code")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| BeadsmithError::Validation {
+                    message: "palette color missing code".to_string(),
+                })?;
+        let name = c.get("name").and_then(|v| v.as_str()).unwrap_or(code);
+        let rgb =
+            c.get("rgb")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| BeadsmithError::Validation {
+                    message: format!("palette color {code} missing rgb"),
+                })?;
         out.push(PaletteColorDto {
             code: code.to_string(),
             name: name.to_string(),
@@ -240,7 +232,8 @@ pub fn generate_pattern(
     despeckle: Option<u32>,
     generator: GeneratorKind,
 ) -> Result<GenerateOutputDto, BeadsmithError> {
-    validate_grid_dimensions(width, height).map_err(|message| BeadsmithError::Validation { message })?;
+    validate_grid_dimensions(width, height)
+        .map_err(|message| BeadsmithError::Validation { message })?;
     if let Some(0) = max_colors {
         return Err(BeadsmithError::Validation {
             message: "max_colors must be >= 1 when enabled".to_string(),

@@ -3,9 +3,7 @@
 use bead_core::pipeline::pattern_json;
 use bead_core::{generate_pattern, load_palette, GenerateOptions, GenerateResult, GeneratorKind};
 
-use crate::{
-    BeadPatternDto, ColorStatDto, GenerateOutputDto,
-};
+use crate::{BeadPatternDto, ColorStatDto, GenerateOutputDto};
 
 pub fn generate_inner(
     image_bytes: &[u8],

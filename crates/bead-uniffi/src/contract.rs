@@ -66,12 +66,12 @@ pub fn presets_for_aspect(aspect: f64) -> Vec<GridSize> {
 }
 
 pub fn validate_grid_dimensions(width: u32, height: u32) -> Result<(), String> {
-    if width < GRID_MIN || width > GRID_MAX {
+    if !(GRID_MIN..=GRID_MAX).contains(&width) {
         return Err(format!(
             "width must be between {GRID_MIN} and {GRID_MAX}, got {width}"
         ));
     }
-    if height < GRID_MIN || height > GRID_MAX {
+    if !(GRID_MIN..=GRID_MAX).contains(&height) {
         return Err(format!(
             "height must be between {GRID_MIN} and {GRID_MAX}, got {height}"
         ));
