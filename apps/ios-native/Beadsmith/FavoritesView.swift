@@ -13,10 +13,9 @@ struct FavoritesView: View {
     @State private var deleteTarget: ProjectSummary?
     @State private var toastMessage: String?
 
-    private let columns = [
-        GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12),
-    ]
+    private var gridColumns: [GridItem] {
+        [GridItem(.adaptive(minimum: 152, maximum: 220), spacing: 12)]
+    }
 
     var body: some View {
         Group {
@@ -24,7 +23,7 @@ struct FavoritesView: View {
                 emptyState
             } else {
                 ScrollView {
-                    LazyVGrid(columns: columns, spacing: 14) {
+                    LazyVGrid(columns: gridColumns, spacing: 14) {
                         ForEach(app.projectStore.projects) { project in
                             NavigationLink(value: FavoriteRoute.detail(project.id)) {
                                 projectCard(project)
@@ -51,6 +50,7 @@ struct FavoritesView: View {
                         }
                     }
                     .padding(16)
+                    .beadReadableContentWidth(maxWidth: 720)
                 }
             }
         }
