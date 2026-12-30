@@ -26,9 +26,9 @@ jobs:
           persist-credentials: false
       - uses: subosito/flutter-action@44ac965b96f18d999802d4b807e3256d5a3f9fa1 # v2.16.0
         with:
-          # Avoid Flutter 3.47+ material_ui deprecation infos failing analyze.
-          flutter-version: "3.32.8"
+          channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter analyze
+      # Stable Flutter ships material deprecations as analyzer infos; do not fail CI on those.
+      - run: flutter analyze --no-fatal-infos
       - run: flutter test
