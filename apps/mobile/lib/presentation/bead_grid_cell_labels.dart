@@ -37,15 +37,19 @@ void paintCellCodeLabel(
   final maxH = innerRect.height - pad * 2;
   if (maxW <= 0 || maxH <= 0) return;
 
-  var fontSize = (layoutSide * 0.38).clamp(kMinCellCodeFontSize, 14.0);
+  final scale = visualScale > 0 ? visualScale : 1.0;
+  final visualSide = layoutSide * scale;
+  // Typography targets on-screen px; canvas text is painted pre-Transform and scaled with cells.
+  var visualFontSize = (visualSide * 0.38).clamp(kMinCellCodeFontSize, 14.0);
+  double layoutFontSize(double visual) => visual / scale;
 
-  TextPainter layout(double size) {
+  TextPainter layout(double layoutSize) {
     final tp = TextPainter(
       text: TextSpan(
         text: code,
         style: TextStyle(
           color: fg,
-          fontSize: size,
+          fontSize: layoutSize,
           fontWeight: FontWeight.w700,
           height: 1.0,
           fontFamily: monospace ? 'monospace' : null,
@@ -61,13 +65,13 @@ void paintCellCodeLabel(
     return tp;
   }
 
-  var tp = layout(fontSize);
+  var tp = layout(layoutFontSize(visualFontSize));
   if (tp.width > maxW || tp.height > maxH) {
     final shrink = math.min(maxW / math.max(tp.width, 1), maxH / math.max(tp.height, 1));
-    fontSize = (fontSize * shrink).clamp(kMinCellCodeFontSize, 14.0);
+    visualFontSize = (visualFontSize * shrink).clamp(kMinCellCodeFontSize, 14.0);
     tp.dispose();
-    tp = layout(fontSize);
-    if (fontSize < kMinCellCodeFontSize ||
+    tp = layout(layoutFontSize(visualFontSize));
+    if (visualFontSize < kMinCellCodeFontSize ||
         tp.width > maxW ||
         tp.height > maxH) {
       tp.dispose();
