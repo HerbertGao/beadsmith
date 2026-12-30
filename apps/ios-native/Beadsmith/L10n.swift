@@ -55,10 +55,13 @@ enum L10n {
 
     nonisolated static func aspectRatioLabel(_ ratio: Double, languageMode: AppLanguageMode) -> String {
         let zh = AppLanguageResolution.usesChineseUI(languageMode)
+        let locale = locale(for: languageMode)
         let prefix = zh ? "比例" : "Aspect"
         if abs(ratio - 1) < 0.05 { return "\(prefix) 1:1" }
-        if ratio > 1 { return String(format: zh ? "\(prefix) %.2f:1" : "\(prefix) %.2f:1", ratio) }
-        return String(format: zh ? "\(prefix) 1:%.2f" : "\(prefix) 1:%.2f", 1 / ratio)
+        if ratio > 1 {
+            return String(format: locale, "\(prefix) %.2f:1", ratio)
+        }
+        return String(format: locale, "\(prefix) 1:%.2f", 1 / ratio)
     }
 
     nonisolated static func borderRingsHelper(max: Int, languageMode: AppLanguageMode) -> String {
