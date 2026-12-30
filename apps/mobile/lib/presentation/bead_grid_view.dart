@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../infrastructure/palette_codec.dart' show PaletteColor;
@@ -244,6 +245,7 @@ class _BeadGridViewState extends State<BeadGridView> {
                         borderRings: widget.borderRings,
                         colors: [for (final p in widget.palette) p.rgb],
                         codes: [for (final p in widget.palette) p.code],
+                        visualScale: _scale,
                         highlightedIndex: widget.highlightedIndex,
                         accent: scheme.primary,
                         lineColor: scheme.outline,
@@ -275,6 +277,7 @@ class _BeadGridPainter extends CustomPainter {
     required this.borderRings,
     required this.colors,
     required this.codes,
+    required this.visualScale,
     required this.highlightedIndex,
     required this.accent,
     required this.lineColor,
@@ -289,6 +292,7 @@ class _BeadGridPainter extends CustomPainter {
   final int borderRings;
   final List<Color> colors;
   final List<String> codes;
+  final double visualScale;
   final int? highlightedIndex;
   final Color accent;
   final Color lineColor;
@@ -339,7 +343,8 @@ class _BeadGridPainter extends CustomPainter {
         canvas.drawRect(inner, fill);
 
         if (idx >= 0 && idx < codes.length) {
-          paintCellCodeLabel(canvas, inner, codes[idx], color);
+          paintCellCodeLabel(canvas, inner, codes[idx], color,
+              visualScale: visualScale);
         }
       }
     }
@@ -418,7 +423,8 @@ class _BeadGridPainter extends CustomPainter {
       old.width != width ||
       old.height != height ||
       old.borderRings != borderRings ||
-      old.codes != codes ||
+      !listEquals(old.codes, codes) ||
+      old.visualScale != visualScale ||
       old.accent != accent ||
       old.lineColor != lineColor ||
       old.boldLineColor != boldLineColor ||

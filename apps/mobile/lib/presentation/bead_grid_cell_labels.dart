@@ -25,9 +25,11 @@ void paintCellCodeLabel(
   String code,
   Color beadColor, {
   bool monospace = true,
+  /// Parent [Transform.scale] applied on top of layout cell size (pinch zoom).
+  double visualScale = 1.0,
 }) {
-  final side = math.min(innerRect.width, innerRect.height);
-  if (side < kMinCellSideForCodeLabel || code.isEmpty) return;
+  final layoutSide = math.min(innerRect.width, innerRect.height);
+  if (layoutSide * visualScale < kMinCellSideForCodeLabel || code.isEmpty) return;
 
   final fg = contrastingLabelOn(beadColor);
   final pad = 1.0;
@@ -35,7 +37,8 @@ void paintCellCodeLabel(
   final maxH = innerRect.height - pad * 2;
   if (maxW <= 0 || maxH <= 0) return;
 
-  var fontSize = (side * 0.38).clamp(kMinCellCodeFontSize, 14.0);
+  var fontSize = (layoutSide * 0.38).clamp(kMinCellCodeFontSize, 14.0);
+
   TextPainter layout(double size) {
     final tp = TextPainter(
       text: TextSpan(
@@ -54,8 +57,7 @@ void paintCellCodeLabel(
       ),
       textDirection: TextDirection.ltr,
       maxLines: 1,
-      ellipsis: '…',
-    )..layout(maxWidth: maxW);
+    )..layout();
     return tp;
   }
 
