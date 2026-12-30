@@ -49,12 +49,11 @@ pub fn decode_image(bytes: &[u8]) -> Result<RgbImage, BeadError> {
     use ::image::ImageDecoder;
     use std::io::Cursor;
 
-    let mut decoder = ::image::ImageReader::new(Cursor::new(bytes))
-        .with_guessed_format()?
-        .into_decoder()?;
-    let orientation = decoder
-        .orientation()
-        .unwrap_or(Orientation::NoTransforms);
+    let reader = ::image::ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|source| BeadError::ImageDecode(source.into()))?;
+    let mut decoder = reader.into_decoder()?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let mut img = ::image::DynamicImage::from_decoder(decoder)?;
     img.apply_orientation(orientation);
     Ok(img.to_rgb8())
