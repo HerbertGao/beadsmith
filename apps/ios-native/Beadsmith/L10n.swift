@@ -59,9 +59,9 @@ enum L10n {
         let prefix = zh ? "比例" : "Aspect"
         if abs(ratio - 1) < 0.05 { return "\(prefix) 1:1" }
         if ratio > 1 {
-            return String(format: locale, "\(prefix) %.2f:1", ratio)
+            return String(format: "\(prefix) %.2f:1", locale: locale, ratio)
         }
-        return String(format: locale, "\(prefix) 1:%.2f", 1 / ratio)
+        return String(format: "\(prefix) 1:%.2f", locale: locale, 1 / ratio)
     }
 
     nonisolated static func borderRingsHelper(max: Int, languageMode: AppLanguageMode) -> String {
