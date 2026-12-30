@@ -35,3 +35,9 @@ for t in "${TARGETS[@]}"; do
     cargo build -p bead-ffi --release --target "$t"
   echo "built: $REPO_ROOT/target/$t/release/libbead_ffi.a"
 done
+
+DEVICE_LIB="$REPO_ROOT/target/aarch64-apple-ios/release/libbead_ffi.a"
+EXPORTED="$REPO_ROOT/apps/mobile/ios/Flutter/bead_ffi_exported_symbols.txt"
+if [ -f "$DEVICE_LIB" ]; then
+  "$SCRIPT_DIR/generate-ios-exported-symbols.sh" "$DEVICE_LIB" "$EXPORTED"
+fi

@@ -53,8 +53,16 @@ iOS and Android are both verified targets.
    flutter run
    ```
    The static library links into the Runner and is loaded at runtime via FRB's
-   `ExternalLibrary.process()` (no `dlopen` path — symbols are linked in, kept
-   from dead-strip with `-force_load`).
+   `ExternalLibrary.process()` (no `dlopen` path). `-force_load` in
+   `ios/Flutter/bead_ffi.xcconfig` links the archive; Release/Profile also set
+   `DEAD_CODE_STRIPPING = NO` and `STRIP_STYLE = non-global` so FFI globals stay
+   visible to `dlsym` after archive (see Flutter [iOS C interop stripping](https://docs.flutter.dev/platform-integration/ios/c-interop#stripping-ios-symbols)).
+
+   **Release symbol check (macOS, after `build-ios.sh` + `flutter build ios --release --no-codesign`):**
+   ```bash
+   crates/bead-ffi/scripts/verify-ios-runner-symbols.sh \
+     apps/mobile/build/ios/iphoneos/Runner.app/Runner
+   ```
 
 ## Build & run (Android)
 
