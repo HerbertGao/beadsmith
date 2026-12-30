@@ -36,6 +36,8 @@ struct CropView: View {
                     zoomOut: $zoom,
                     panOut: $pan
                 )
+                .frame(maxWidth: .infinity)
+                .aspectRatio(CGFloat(aspect), contentMode: .fit)
                 .frame(maxHeight: 400)
                 .padding(.horizontal, 16)
 
@@ -191,11 +193,7 @@ private struct CropPreview: View {
 
     var body: some View {
         GeometryReader { geo in
-            let frameSize = CropGeometry.cropFrameSize(
-                maxWidth: geo.size.width,
-                maxHeight: geo.size.height,
-                aspect: aspect
-            )
+            let frameSize = geo.size
             ZStack {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .fill(BeadColors.cropWorkbench)
@@ -213,7 +211,7 @@ private struct CropPreview: View {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .strokeBorder(BeadColors.border.opacity(0.5), lineWidth: 1)
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            .frame(width: frameSize.width, height: frameSize.height)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture()

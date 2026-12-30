@@ -111,8 +111,11 @@ struct ResultView: View {
                 borderRings: result.borderRings,
                 selectedCode: $selectedCode
             )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .layoutPriority(1)
             resultFooter(result, stats: stats, mutable: mutable)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func selectedColorCard(_ meta: ColorMeta) -> some View {
@@ -123,10 +126,12 @@ struct ResultView: View {
                     Text(meta.code)
                         .font(.headline.weight(.bold))
                         .monospacedDigit()
-                    Text(meta.name)
-                        .font(.subheadline)
-                        .foregroundStyle(BeadColors.textSecondary)
-                        .lineLimit(1)
+                    if showsDistinctColorName(code: meta.code, name: meta.name) {
+                        Text(meta.name)
+                            .font(.subheadline)
+                            .foregroundStyle(BeadColors.textSecondary)
+                            .lineLimit(1)
+                    }
                 }
                 Text(L10n.beadCount(meta.count, languageMode: prefs.languageMode, prefixTotal: true))
                     .font(.caption.weight(.medium))
@@ -224,9 +229,11 @@ struct ResultView: View {
                             .font(.body.weight(.semibold))
                             .monospacedDigit()
                             .frame(width: 52, alignment: .leading)
-                        Text(stat.name)
-                            .foregroundStyle(BeadColors.textSecondary)
-                            .lineLimit(1)
+                        if showsDistinctColorName(code: stat.code, name: stat.name) {
+                            Text(stat.name)
+                                .foregroundStyle(BeadColors.textSecondary)
+                                .lineLimit(1)
+                        }
                         Spacer()
                         Text(beadFormattedCount(Int(stat.count), languageMode: prefs.languageMode))
                             .font(.body.weight(.semibold))
@@ -253,6 +260,12 @@ struct ResultView: View {
         let name: String
         let hex: String
         let count: Int
+    }
+
+    private func showsDistinctColorName(code: String, name: String) -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        return trimmed.compare(code, options: .caseInsensitive) != .orderedSame
     }
 
     private func colorMeta(for code: String, colors: [PaletteColorDto], stats: [ColorStatDto]) -> ColorMeta? {
