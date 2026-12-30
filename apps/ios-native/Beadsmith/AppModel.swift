@@ -30,7 +30,7 @@ final class AppModel: ObservableObject {
     let settingsStore: SettingsStore
     let projectStore: ProjectStore
 
-    init(settingsStore: SettingsStore = SettingsStore(), projectStore: ProjectStore = ProjectStore()) {
+    init(settingsStore: SettingsStore, projectStore: ProjectStore) {
         self.settingsStore = settingsStore
         self.projectStore = projectStore
         self.settings = settingsStore.load()
