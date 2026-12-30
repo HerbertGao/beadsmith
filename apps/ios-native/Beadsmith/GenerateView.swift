@@ -3,6 +3,7 @@ import UIKit
 
 struct GenerateView: View {
     @EnvironmentObject private var app: AppModel
+    @EnvironmentObject private var prefs: AppPreferences
     @State private var widthText = ""
     @State private var heightText = ""
     @State private var maxColorsText = ""
@@ -44,13 +45,14 @@ struct GenerateView: View {
             generateBar
         }
         .beadScreenBackground()
-        .navigationTitle("参数")
+        .navigationTitle(l10n(.generateTitle, prefs: prefs))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showPaletteSheet) {
             PalettePickerSheet(selection: $app.settings.paletteId) {
                 app.persistSettings()
                 reloadPaletteSwatch()
             }
+            .environmentObject(prefs)
         }
         .onAppear {
             seedFields()
@@ -61,7 +63,7 @@ struct GenerateView: View {
 
     private var cropPreviewCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("已裁剪")
+            Text(l10n(.croppedLabel, prefs: prefs))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(BeadColors.textSecondary)
             HStack(spacing: 14) {
@@ -97,27 +99,25 @@ struct GenerateView: View {
     }
 
     private var sizeSummaryLine: String {
-        let dims = "\(widthText.isEmpty ? "—" : widthText) × \(heightText.isEmpty ? "—" : heightText)"
-        if let total = beadTotal {
-            return "\(dims) · 共 \(beadFormattedCount(total)) 颗"
-        }
-        return dims
+        L10n.sizeDimensionsLine(
+            widthText: widthText,
+            heightText: heightText,
+            totalBeads: beadTotal,
+            languageMode: prefs.languageMode
+        )
     }
 
     private var aspectLabel: String {
-        let ratio = aspect
-        if abs(ratio - 1) < 0.05 { return "比例 1:1" }
-        if ratio > 1 { return String(format: "比例 %.2f:1", ratio) }
-        return String(format: "比例 1:%.2f", 1 / ratio)
+        L10n.aspectRatioLabel(aspect, languageMode: prefs.languageMode)
     }
 
     private var sizeSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionTitle("尺寸（珠数）")
+            sectionTitle(l10n(.sizeSectionTitle, prefs: prefs))
             presetRow()
             HStack(spacing: 12) {
-                dimensionField(title: "宽", text: $widthText) { onWidthChanged() }
-                dimensionField(title: "高", text: $heightText) { onHeightChanged() }
+                dimensionField(title: l10n(.widthBeads, prefs: prefs), text: $widthText) { onWidthChanged() }
+                dimensionField(title: l10n(.heightBeads, prefs: prefs), text: $heightText) { onHeightChanged() }
             }
         }
         .beadCard()
@@ -129,7 +129,7 @@ struct GenerateView: View {
         } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("色板")
+                    Text(l10n(.paletteLabel, prefs: prefs))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(BeadColors.textSecondary)
                     Text(currentPaletteBrand)
@@ -151,25 +151,31 @@ struct GenerateView: View {
 
     private var modeSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionTitle("生成模式")
-            Picker("模式", selection: $app.settings.generator) {
-                Text("分阶段").tag(GeneratorKind.staged)
+            sectionTitle(l10n(.modeSectionTitle, prefs: prefs))
+            Picker(l10n(.modePickerAccessibility, prefs: prefs), selection: $app.settings.generator) {
+                Text(l10n(.modeStaged, prefs: prefs)).tag(GeneratorKind.staged)
                 Text("Gerstner").tag(GeneratorKind.gerstner)
             }
             .pickerStyle(.segmented)
             .onChange(of: app.settings.generator) { _, _ in app.persistSettings() }
+
+            Text(L10n.generatorModeCaption(app.settings.generator, languageMode: prefs.languageMode))
+                .font(.caption)
+                .foregroundStyle(BeadColors.textSecondary)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .beadCard()
     }
 
     private var optionsSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("选项")
-            Toggle("限制颜色数量", isOn: $app.settings.limitColors)
+            sectionTitle(l10n(.optionsSectionTitle, prefs: prefs))
+            Toggle(l10n(.limitColors, prefs: prefs), isOn: $app.settings.limitColors)
                 .tint(Color.accentColor)
                 .onChange(of: app.settings.limitColors) { _, _ in app.persistSettings() }
             if app.settings.limitColors {
-                TextField("最大颜色数", text: $maxColorsText)
+                TextField(l10n(.maxColors, prefs: prefs), text: $maxColorsText)
                     .keyboardType(.numberPad)
                     .monospacedDigit()
                     .padding(12)
@@ -178,11 +184,11 @@ struct GenerateView: View {
                         if let n = UInt32(v) { app.settings.maxColors = n; app.persistSettings() }
                     }
             }
-            Toggle("去斑", isOn: $app.settings.despeckleOn)
+            Toggle(l10n(.despeckle, prefs: prefs), isOn: $app.settings.despeckleOn)
                 .tint(Color.accentColor)
                 .onChange(of: app.settings.despeckleOn) { _, _ in app.persistSettings() }
             if app.settings.despeckleOn {
-                TextField("去斑阈值", text: $despeckleText)
+                TextField(l10n(.despeckleThreshold, prefs: prefs), text: $despeckleText)
                     .keyboardType(.numberPad)
                     .monospacedDigit()
                     .padding(12)
@@ -204,10 +210,10 @@ struct GenerateView: View {
             Image(systemName: "square.dashed")
                 .foregroundStyle(Color.accentColor)
             VStack(alignment: .leading, spacing: 4) {
-                Text("拼板边框圈数")
+                Text(l10n(.borderRingsTitle, prefs: prefs))
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(BeadColors.textPrimary)
-                Text("新图案默认空白边框层数，0–\(contractMaxBorderRings())")
+                Text(L10n.borderRingsHelper(max: Int(contractMaxBorderRings()), languageMode: prefs.languageMode))
                     .font(.caption)
                     .foregroundStyle(BeadColors.textSecondary)
             }
@@ -248,7 +254,7 @@ struct GenerateView: View {
                         ProgressView()
                             .tint(.white)
                     }
-                    Text(busy ? "生成中…" : "生成图案")
+                    Text(busy ? l10n(.generating, prefs: prefs) : l10n(.generatePattern, prefs: prefs))
                 }
             }
             .buttonStyle(BeadPrimaryButtonStyle(isEnabled: !busy))
@@ -311,7 +317,7 @@ struct GenerateView: View {
     }
 
     private func reloadPaletteSwatch() {
-        guard let json = try? PaletteLoader.loadJson(paletteId: app.settings.paletteId),
+        guard let json = try? PaletteLoader.loadJson(paletteId: app.settings.paletteId, languageMode: prefs.languageMode),
               let colors = try? parsePaletteColors(paletteJson: json) else {
             paletteSwatchHex = []
             return
@@ -353,19 +359,19 @@ struct GenerateView: View {
 
     private func runGenerate() async {
         guard let cropped = app.croppedImageData else {
-            errorMessage = "请先完成裁剪"
+            errorMessage = l10n(.errorNoCrop, prefs: prefs)
             return
         }
         guard let width = UInt32(widthText), let height = UInt32(heightText) else {
-            errorMessage = "请输入有效尺寸"
+            errorMessage = l10n(.errorInvalidSize, prefs: prefs)
             return
         }
         if app.settings.limitColors && UInt32(maxColorsText) == nil {
-            errorMessage = "已开启颜色上限，请填写有效数值"
+            errorMessage = l10n(.errorMaxColors, prefs: prefs)
             return
         }
         if app.settings.despeckleOn && UInt32(despeckleText) == nil {
-            errorMessage = "已开启去斑，请填写有效阈值"
+            errorMessage = l10n(.errorDespeckle, prefs: prefs)
             return
         }
         busy = true
@@ -378,7 +384,7 @@ struct GenerateView: View {
         let despeckleField = UInt32(despeckleText)
         defer { busy = false }
         do {
-            let paletteJson = try PaletteLoader.loadJson(paletteId: paletteId)
+            let paletteJson = try PaletteLoader.loadJson(paletteId: paletteId, languageMode: prefs.languageMode)
             let output = try await Task.detached(priority: .userInitiated) {
                 try PatternService.generate(
                     imageData: cropped,
@@ -412,6 +418,7 @@ private struct PalettePickerSheet: View {
     @Binding var selection: String
     var onPick: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var prefs: AppPreferences
 
     var body: some View {
         NavigationStack {
@@ -435,7 +442,7 @@ private struct PalettePickerSheet: View {
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(BeadColors.background)
-            .navigationTitle("选择色板")
+            .navigationTitle(l10n(.selectPaletteTitle, prefs: prefs))
             .navigationBarTitleDisplayMode(.inline)
         }
         .presentationBackground(BeadColors.background)

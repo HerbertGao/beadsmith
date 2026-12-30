@@ -27,24 +27,28 @@ struct ResultView: View {
     var body: some View {
         Group {
             if let loadError {
-                ContentUnavailableView("无法打开", systemImage: "exclamationmark.triangle", description: Text(loadError))
+                ContentUnavailableView(
+                    l10n(.cannotOpen, prefs: prefs),
+                    systemImage: "exclamationmark.triangle",
+                    description: Text(loadError)
+                )
             } else if let result = activeResult {
                 resultContent(result, mutable: !isFavoriteMode)
             } else if isFavoriteMode {
                 ProgressView()
             } else {
-                ContentUnavailableView("暂无结果", systemImage: "square.grid.3x3")
+                ContentUnavailableView(l10n(.noResult, prefs: prefs), systemImage: "square.grid.3x3")
             }
         }
         .beadScreenBackground()
-        .navigationTitle("结果")
+        .navigationTitle(l10n(.resultTitle, prefs: prefs))
         .navigationBarTitleDisplayMode(.inline)
         .task(id: favoriteProjectId) {
             guard let id = favoriteProjectId else { return }
             favoriteResult = nil
             loadError = nil
             do {
-                favoriteResult = try app.projectStore.loadGenerationResult(id: id)
+                favoriteResult = try app.projectStore.loadGenerationResult(id: id, languageMode: prefs.languageMode)
             } catch {
                 loadError = error.localizedDescription
             }
@@ -56,7 +60,7 @@ struct ResultView: View {
                         Button {
                             copySummary()
                         } label: {
-                            Label("汇总", systemImage: "doc.on.doc")
+                            Label(l10n(.copySummary, prefs: prefs), systemImage: "doc.on.doc")
                         }
                         if !isFavoriteMode {
                             Button {
@@ -74,15 +78,15 @@ struct ResultView: View {
                         Image(systemName: "ellipsis.circle")
                             .symbolRenderingMode(.hierarchical)
                     }
-                    .accessibilityLabel(prefs.usesChineseUI ? "更多操作" : "More actions")
+                    .accessibilityLabel(l10n(.moreActions, prefs: prefs))
                 }
             }
         }
-        .alert("提示", isPresented: Binding(
+        .alert(l10n(.alertNotice, prefs: prefs), isPresented: Binding(
             get: { saveMessage != nil },
             set: { if !$0 { saveMessage = nil } }
         )) {
-            Button("好", role: .cancel) {}
+            Button(l10n(.alertOK, prefs: prefs), role: .cancel) {}
         } message: {
             Text(saveMessage ?? "")
         }
@@ -107,8 +111,11 @@ struct ResultView: View {
                 borderRings: result.borderRings,
                 selectedCode: $selectedCode
             )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .layoutPriority(1)
             resultFooter(result, stats: stats, mutable: mutable)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func selectedColorCard(_ meta: ColorMeta) -> some View {
@@ -119,12 +126,14 @@ struct ResultView: View {
                     Text(meta.code)
                         .font(.headline.weight(.bold))
                         .monospacedDigit()
-                    Text(meta.name)
-                        .font(.subheadline)
-                        .foregroundStyle(BeadColors.textSecondary)
-                        .lineLimit(1)
+                    if showsDistinctColorName(code: meta.code, name: meta.name) {
+                        Text(meta.name)
+                            .font(.subheadline)
+                            .foregroundStyle(BeadColors.textSecondary)
+                            .lineLimit(1)
+                    }
                 }
-                Text("共 \(beadFormattedCount(meta.count)) 颗")
+                Text(L10n.beadCount(meta.count, languageMode: prefs.languageMode, prefixTotal: true))
                     .font(.caption.weight(.medium))
                     .foregroundStyle(BeadColors.textSecondary)
                     .monospacedDigit()
@@ -157,7 +166,7 @@ struct ResultView: View {
                                 BeadHaptics.light()
                             }
                         ), in: 0...Int(contractMaxBorderRings())) {
-                            Text("边框")
+                            Text(l10n(.borderLabel, prefs: prefs))
                                 .font(.subheadline.weight(.medium))
                         }
                     } icon: {
@@ -169,7 +178,7 @@ struct ResultView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "square.dashed")
                             .foregroundStyle(Color.accentColor)
-                        Text("边框")
+                        Text(l10n(.borderLabel, prefs: prefs))
                             .font(.subheadline.weight(.medium))
                         Text("\(result.borderRings)")
                             .font(.subheadline.weight(.semibold))
@@ -182,16 +191,16 @@ struct ResultView: View {
                 Button {
                     showStatsSheet = true
                 } label: {
-                    Label("颜色统计", systemImage: "list.bullet")
+                    Label(l10n(.colorStats, prefs: prefs), systemImage: "list.bullet")
                         .font(.subheadline.weight(.medium))
                 }
             }
 
             HStack {
-                Text("共 \(beadFormattedCount(totalBeads)) 颗")
+                Text(L10n.beadCount(totalBeads, languageMode: prefs.languageMode, prefixTotal: true))
                     .monospacedDigit()
                 Text("·")
-                Text("\(stats.count) 种颜色")
+                Text(L10n.colorTypeCount(stats.count, languageMode: prefs.languageMode))
                     .monospacedDigit()
             }
             .font(.caption)
@@ -220,11 +229,13 @@ struct ResultView: View {
                             .font(.body.weight(.semibold))
                             .monospacedDigit()
                             .frame(width: 52, alignment: .leading)
-                        Text(stat.name)
-                            .foregroundStyle(BeadColors.textSecondary)
-                            .lineLimit(1)
+                        if showsDistinctColorName(code: stat.code, name: stat.name) {
+                            Text(stat.name)
+                                .foregroundStyle(BeadColors.textSecondary)
+                                .lineLimit(1)
+                        }
                         Spacer()
-                        Text(beadFormattedCount(Int(stat.count)))
+                        Text(beadFormattedCount(Int(stat.count), languageMode: prefs.languageMode))
                             .font(.body.weight(.semibold))
                             .monospacedDigit()
                     }
@@ -233,11 +244,11 @@ struct ResultView: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(BeadColors.background)
-            .navigationTitle("颜色统计")
+            .navigationTitle(l10n(.colorStats, prefs: prefs))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { showStatsSheet = false }
+                    Button(l10n(.done, prefs: prefs)) { showStatsSheet = false }
                 }
             }
         }
@@ -249,6 +260,12 @@ struct ResultView: View {
         let name: String
         let hex: String
         let count: Int
+    }
+
+    private func showsDistinctColorName(code: String, name: String) -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        return trimmed.compare(code, options: .caseInsensitive) != .orderedSame
     }
 
     private func colorMeta(for code: String, colors: [PaletteColorDto], stats: [ColorStatDto]) -> ColorMeta? {
@@ -267,7 +284,7 @@ struct ResultView: View {
         guard let summary = activeResult?.output.summary else { return }
         UIPasteboard.general.string = summary
         BeadHaptics.success()
-        saveMessage = "汇总已复制到剪贴板"
+        saveMessage = l10n(.summaryCopied, prefs: prefs)
     }
 
     private func addToFavorites() {
@@ -293,7 +310,7 @@ struct ResultView: View {
         guard let png = activeResult?.output.gridPng else { return }
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
             guard status == .authorized || status == .limited else {
-                DispatchQueue.main.async { saveMessage = "需要相册写入权限" }
+                DispatchQueue.main.async { saveMessage = l10n(.photoPermissionRequired, prefs: prefs) }
                 return
             }
             PHPhotoLibrary.shared().performChanges({
@@ -304,7 +321,9 @@ struct ResultView: View {
                     if ok {
                         BeadHaptics.success()
                     }
-                    saveMessage = ok ? "已保存到相册" : (err?.localizedDescription ?? "保存失败")
+                    saveMessage = ok
+                        ? l10n(.savedToAlbum, prefs: prefs)
+                        : (err?.localizedDescription ?? l10n(.saveFailed, prefs: prefs))
                 }
             }
         }

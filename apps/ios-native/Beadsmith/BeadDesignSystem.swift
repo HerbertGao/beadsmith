@@ -215,8 +215,8 @@ struct BeadColorDot: View {
     }
 }
 
-func beadFormattedCount(_ value: Int) -> String {
-    value.formatted(.number.locale(Locale(identifier: "zh_CN")))
+func beadFormattedCount(_ value: Int, languageMode: AppLanguageMode) -> String {
+    value.formatted(.number.locale(L10n.locale(for: languageMode)))
 }
 
 func beadPaletteSwatch(hexList: [String], limit: Int = 6) -> some View {

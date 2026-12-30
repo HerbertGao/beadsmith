@@ -90,7 +90,7 @@ final class ProjectStore: ObservableObject {
         return id
     }
 
-    func loadGenerationResult(id: String) throws -> GenerationResult {
+    func loadGenerationResult(id: String, languageMode: AppLanguageMode = .system) throws -> GenerationResult {
         let dir = projectDirectory(id: id)
         let meta = try loadMeta(in: dir)
         let patternData = try Data(contentsOf: dir.appendingPathComponent("pattern.json"))

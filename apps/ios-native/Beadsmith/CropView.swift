@@ -3,6 +3,7 @@ import UIKit
 
 struct CropView: View {
     @EnvironmentObject private var app: AppModel
+    @EnvironmentObject private var prefs: AppPreferences
     @State private var zoom: Double = 1
     @State private var pan: CGSize = .zero
     @State private var zoomBase: Double = 1
@@ -35,6 +36,8 @@ struct CropView: View {
                     zoomOut: $zoom,
                     panOut: $pan
                 )
+                .frame(maxWidth: .infinity)
+                .aspectRatio(CGFloat(aspect), contentMode: .fit)
                 .frame(maxHeight: 400)
                 .padding(.horizontal, 16)
 
@@ -42,24 +45,28 @@ struct CropView: View {
                     .padding(.horizontal, 16)
 
                 HStack(spacing: 10) {
-                    BeadToolButton(title: "左转", systemImage: "rotate.left") {
+                    BeadToolButton(title: l10n(.cropRotateLeft, prefs: prefs), systemImage: "rotate.left") {
                         quarterTurns = (quarterTurns + 3) % 4
                     }
-                    BeadToolButton(title: "镜像", systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right") {
+                    BeadToolButton(title: l10n(.cropMirror, prefs: prefs), systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right") {
                         flipH.toggle()
                     }
-                    BeadToolButton(title: "重置", systemImage: "arrow.counterclockwise") {
+                    BeadToolButton(title: l10n(.cropReset, prefs: prefs), systemImage: "arrow.counterclockwise") {
                         resetFraming()
                     }
                 }
                 .padding(.horizontal, 16)
             } else if imageLoadFailed {
-                ContentUnavailableView("无法读取图片", systemImage: "exclamationmark.triangle", description: Text("请返回重新选择一张照片"))
+                ContentUnavailableView(
+                    l10n(.cropCannotReadTitle, prefs: prefs),
+                    systemImage: "exclamationmark.triangle",
+                    description: Text(l10n(.cropCannotReadDescription, prefs: prefs))
+                )
             } else if app.pickedImageData != nil {
-                ProgressView("加载图片…")
+                ProgressView(l10n(.cropLoading, prefs: prefs))
                     .tint(Color.accentColor)
             } else {
-                ContentUnavailableView("无图片", systemImage: "photo")
+                ContentUnavailableView(l10n(.cropNoImage, prefs: prefs), systemImage: "photo")
             }
 
             if let errorMessage {
@@ -70,11 +77,11 @@ struct CropView: View {
             }
         }
         .beadScreenBackground()
-        .navigationTitle("裁剪")
+        .navigationTitle(l10n(.cropTitle, prefs: prefs))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("完成") { confirmCrop() }
+                Button(l10n(.cropConfirm, prefs: prefs)) { confirmCrop() }
                     .fontWeight(.semibold)
             }
         }
@@ -141,7 +148,7 @@ struct CropView: View {
 
     private func confirmCrop() {
         guard let oriented = previewImage, let cg = oriented.cgImage else {
-            errorMessage = "无法读取图片"
+            errorMessage = l10n(.cropErrorRead, prefs: prefs)
             return
         }
 
@@ -159,12 +166,12 @@ struct CropView: View {
         guard let cropped = cg.cropping(to: CGRect(
             x: rect.x, y: rect.y, width: rect.width, height: rect.height
         )) else {
-            errorMessage = "裁剪失败"
+            errorMessage = l10n(.cropErrorCrop, prefs: prefs)
             return
         }
         let out = UIImage(cgImage: cropped)
         guard let png = out.pngData() else {
-            errorMessage = "编码失败"
+            errorMessage = l10n(.cropErrorEncode, prefs: prefs)
             return
         }
         BeadHaptics.success()
@@ -186,11 +193,7 @@ private struct CropPreview: View {
 
     var body: some View {
         GeometryReader { geo in
-            let frameSize = CropGeometry.cropFrameSize(
-                maxWidth: geo.size.width,
-                maxHeight: geo.size.height,
-                aspect: aspect
-            )
+            let frameSize = geo.size
             ZStack {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .fill(BeadColors.cropWorkbench)
@@ -208,7 +211,7 @@ private struct CropPreview: View {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .strokeBorder(BeadColors.border.opacity(0.5), lineWidth: 1)
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            .frame(width: frameSize.width, height: frameSize.height)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture()
