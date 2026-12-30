@@ -1,41 +1,46 @@
 #!/usr/bin/env bash
-# Ensures App Store–required iPad orientations survive XcodeGen and manual edits.
+# Ensures App Store–required iPad orientations are present in Beadsmith/Info.plist.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PLIST="$ROOT/Beadsmith/Info.plist"
+PLIST="${1:-$ROOT/Beadsmith/Info.plist}"
+BUDDY=/usr/libexec/PlistBuddy
+
+ipad_orients=(
+  UIInterfaceOrientationPortrait
+  UIInterfaceOrientationPortraitUpsideDown
+  UIInterfaceOrientationLandscapeLeft
+  UIInterfaceOrientationLandscapeRight
+)
 
 if ! /usr/bin/plutil -lint "$PLIST" >/dev/null; then
   echo "Invalid Info.plist: $PLIST" >&2
   exit 1
 fi
 
-if ! /usr/bin/grep -q '<key>UISupportedInterfaceOrientations</key>' "$PLIST"; then
-  echo "Missing Info.plist key: UISupportedInterfaceOrientations" >&2
-  exit 1
-fi
-
-# plutil -extract fails on device-variant keys containing '~'; use PlistBuddy or grep.
-if ! /usr/libexec/PlistBuddy -c "Print :UISupportedInterfaceOrientations~ipad" "$PLIST" >/dev/null 2>&1; then
+if ! "$BUDDY" -c "Print :UISupportedInterfaceOrientations~ipad" "$PLIST" >/dev/null 2>&1; then
   echo "Missing Info.plist key: UISupportedInterfaceOrientations~ipad" >&2
   exit 1
 fi
 
-for orient in \
-  UIInterfaceOrientationPortrait \
-  UIInterfaceOrientationPortraitUpsideDown \
-  UIInterfaceOrientationLandscapeLeft \
-  UIInterfaceOrientationLandscapeRight
-do
-  if ! /usr/bin/grep -q "$orient" "$PLIST"; then
-    echo "Expected iPad orientation $orient in $PLIST" >&2
+iphone_orient="$("$BUDDY" -c "Print :UISupportedInterfaceOrientations:0" "$PLIST" 2>/dev/null || true)"
+if [ "$iphone_orient" != "UIInterfaceOrientationPortrait" ]; then
+  echo "iPhone UISupportedInterfaceOrientations:0 must be UIInterfaceOrientationPortrait (got: ${iphone_orient:-<missing>})" >&2
+  exit 1
+fi
+
+idx=0
+for expected in "${ipad_orients[@]}"; do
+  actual="$("$BUDDY" -c "Print :UISupportedInterfaceOrientations~ipad:$idx" "$PLIST" 2>/dev/null || true)"
+  if [ "$actual" != "$expected" ]; then
+    echo "UISupportedInterfaceOrientations~ipad:$idx expected $expected, got ${actual:-<missing>}" >&2
     exit 1
   fi
+  idx=$((idx + 1))
 done
 
-ipad_lines="$(/usr/libexec/PlistBuddy -c "Print :UISupportedInterfaceOrientations~ipad" "$PLIST" 2>/dev/null | /usr/bin/wc -l | tr -d ' ')"
-if [ "${ipad_lines:-0}" -lt 4 ]; then
-  echo "UISupportedInterfaceOrientations~ipad must list four orientations" >&2
+if "$BUDDY" -c "Print :UISupportedInterfaceOrientations~ipad:$idx" "$PLIST" >/dev/null 2>&1; then
+  echo "UISupportedInterfaceOrientations~ipad has more than four entries" >&2
   exit 1
 fi
 

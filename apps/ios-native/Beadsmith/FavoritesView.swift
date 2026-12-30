@@ -6,6 +6,7 @@ enum FavoriteRoute: Hashable {
 }
 
 struct FavoritesView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @EnvironmentObject private var app: AppModel
     @EnvironmentObject private var prefs: AppPreferences
     @State private var renameTarget: ProjectSummary?
@@ -14,7 +15,13 @@ struct FavoritesView: View {
     @State private var toastMessage: String?
 
     private var gridColumns: [GridItem] {
-        [GridItem(.adaptive(minimum: 152, maximum: 220), spacing: 12)]
+        if horizontalSizeClass == .regular {
+            return [GridItem(.adaptive(minimum: 152, maximum: 220), spacing: 12)]
+        }
+        return [
+            GridItem(.flexible(), spacing: 12),
+            GridItem(.flexible(), spacing: 12),
+        ]
     }
 
     var body: some View {
