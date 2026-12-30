@@ -100,7 +100,7 @@ struct ResultView: View {
             }
             PHPhotoLibrary.shared().performChanges({
                 let req = PHAssetCreationRequest.forAsset()
-                req.addResource(with: .photo, data: Data(png), options: nil)
+                req.addResource(with: .photo, data: png, options: nil)
             }) { ok, err in
                 DispatchQueue.main.async {
                     saveMessage = ok ? "已保存到相册" : (err?.localizedDescription ?? "保存失败")

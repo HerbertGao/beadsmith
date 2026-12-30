@@ -2,7 +2,7 @@ name: Beadsmith
 options:
   bundleIdPrefix: com.beadsmith
   deploymentTarget:
-    iOS: "15.0"
+    iOS: "17.0"
   createIntermediateGroups: true
 
 settings:

@@ -85,9 +85,6 @@ struct CropView: View {
             errorMessage = "无法读取图片"
             return
         }
-        let decodedW = normalized.cgImage?.width ?? Int(normalized.size.width)
-        let decodedH = normalized.cgImage?.height ?? Int(normalized.size.height)
-
         var oriented = normalized
         if quarterTurns != 0 {
             oriented = oriented.bitmapRotated(quarterTurns: quarterTurns) ?? oriented
@@ -103,13 +100,13 @@ struct CropView: View {
         let panNormX = pan.width == 0 ? 0 : min(1, max(-1, Double(pan.width / 120)))
         let panNormY = pan.height == 0 ? 0 : min(1, max(-1, Double(pan.height / 120)))
         let rect = CropGeometry.computeCropRect(
-            srcWidth: decodedW,
-            srcHeight: decodedH,
+            srcWidth: cg.width,
+            srcHeight: cg.height,
             frameAspect: aspect,
             zoom: zoom,
             panX: panNormX,
             panY: panNormY,
-            quarterTurns: quarterTurns
+            quarterTurns: 0
         )
         guard let cropped = cg.cropping(to: CGRect(
             x: rect.x, y: rect.y, width: rect.width, height: rect.height

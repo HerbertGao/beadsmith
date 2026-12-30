@@ -15,7 +15,7 @@ enum PatternService {
         let maxColors: UInt32? = limitColors ? maxColorsField : nil
         let despeckle: UInt32? = despeckleOn ? despeckleField : nil
         return try generatePattern(
-            imageBytes: [UInt8](imageData),
+            imageBytes: imageData,
             paletteJson: paletteJson,
             width: width,
             height: height,
