@@ -24,9 +24,11 @@ enum PatternFileParser {
         return (pattern, stats, decoded.brand)
     }
 
-    static func parse(patternJsonData: Data) throws -> (BeadPatternDto, [ColorStatDto], String) {
+    static func parse(patternJsonData: Data, languageMode: AppLanguageMode = .system) throws -> (BeadPatternDto, [ColorStatDto], String) {
         guard let text = String(data: patternJsonData, encoding: .utf8) else {
-            throw NSError(domain: "Beadsmith", code: 2, userInfo: [NSLocalizedDescriptionKey: "pattern.json 编码无效"])
+            throw NSError(domain: "Beadsmith", code: 2, userInfo: [
+                NSLocalizedDescriptionKey: L10n.patternJsonInvalid(languageMode: languageMode)
+            ])
         }
         return try parse(patternJson: text)
     }

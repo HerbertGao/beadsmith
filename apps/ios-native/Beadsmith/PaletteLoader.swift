@@ -1,12 +1,13 @@
 import Foundation
 
 enum PaletteLoader {
-    static func loadJson(paletteId: String) throws -> String {
+    static func loadJson(paletteId: String, languageMode: AppLanguageMode = .system) throws -> String {
         let info = resolvePaletteId(paletteId: paletteId)
         let url = Bundle.main.url(forResource: info.assetStem, withExtension: "json", subdirectory: "palettes")
         guard let url else {
+            let message = L10n.paletteResourceMissing(stem: info.assetStem, languageMode: languageMode)
             throw NSError(domain: "Beadsmith", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: "未找到色板资源 \(info.assetStem).json"
+                NSLocalizedDescriptionKey: message
             ])
         }
         return try String(contentsOf: url, encoding: .utf8)

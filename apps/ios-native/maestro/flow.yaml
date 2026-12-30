@@ -15,9 +15,9 @@ appId: com.beadsmith.beadsmith
 - extendedWaitUntil:
     visible: "裁剪"
     timeout: 15000
-- tapOn: "完成"
-- assertVisible: "参数"
-- tapOn: "生成图案"
+- tapOn: "确认裁剪"
+- assertVisible: "设置"
+- tapOn: "生成"
 - extendedWaitUntil:
     visible: "结果"
     timeout: 60000

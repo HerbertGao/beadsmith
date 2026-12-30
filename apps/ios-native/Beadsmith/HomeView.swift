@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject private var app: AppModel
+    @EnvironmentObject private var prefs: AppPreferences
     @State private var pickerItem: PhotosPickerItem?
 
     var body: some View {
@@ -24,12 +25,12 @@ struct HomeView: View {
                 BrandIconBadge(size: 112)
                     .padding(.bottom, 22)
 
-                Text("拼豆匠")
+                Text(l10n(.homeTitle, prefs: prefs))
                     .font(.system(size: 34, weight: .bold))
                     .foregroundStyle(BeadColors.textPrimary)
                     .tracking(1.5)
 
-                Text("把照片变成可制作的拼豆图纸")
+                Text(l10n(.homeSubtitle, prefs: prefs))
                     .font(.subheadline)
                     .foregroundStyle(BeadColors.textSecondary)
                     .multilineTextAlignment(.center)
@@ -44,7 +45,7 @@ struct HomeView: View {
                 Spacer()
 
                 PhotosPicker(selection: $pickerItem, matching: .images) {
-                    Label("从相册选择", systemImage: "photo.on.rectangle.angled")
+                    Label(l10n(.homePickFromAlbum, prefs: prefs), systemImage: "photo.on.rectangle.angled")
                 }
                 .buttonStyle(BeadPrimaryButtonStyle())
                 .padding(.horizontal, 28)
@@ -71,11 +72,11 @@ struct HomeView: View {
 
     private var workflowStrip: some View {
         HStack(spacing: 8) {
-            workflowStep(number: "01", title: "选图")
+            workflowStep(number: "01", title: l10n(.workflowPick, prefs: prefs))
             workflowArrow
-            workflowStep(number: "02", title: "裁剪")
+            workflowStep(number: "02", title: l10n(.workflowCrop, prefs: prefs))
             workflowArrow
-            workflowStep(number: "03", title: "出图纸")
+            workflowStep(number: "03", title: l10n(.workflowPattern, prefs: prefs))
         }
         .padding(.top, 4)
     }

@@ -99,11 +99,11 @@ struct FavoritesView: View {
         } message: {
             Text(l10n(.deleteProjectMessage, prefs: prefs))
         }
-        .alert("提示", isPresented: Binding(
+        .alert(l10n(.alertNotice, prefs: prefs), isPresented: Binding(
             get: { toastMessage != nil },
             set: { if !$0 { toastMessage = nil } }
         )) {
-            Button("好", role: .cancel) {}
+            Button(l10n(.alertOK, prefs: prefs), role: .cancel) {}
         } message: {
             Text(toastMessage ?? "")
         }
@@ -165,13 +165,13 @@ struct FavoritesView: View {
 
     private func exportProject(_ project: ProjectSummary) {
         guard let png = try? app.projectStore.gridPngData(id: project.id) else {
-            toastMessage = prefs.usesChineseUI ? "导出失败" : "Export failed"
+            toastMessage = l10n(.exportFailed, prefs: prefs)
             return
         }
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
             guard status == .authorized || status == .limited else {
                 DispatchQueue.main.async {
-                    toastMessage = prefs.usesChineseUI ? "需要相册写入权限" : "Photo library permission required"
+                    toastMessage = l10n(.photoPermissionRequired, prefs: prefs)
                 }
                 return
             }
@@ -182,9 +182,9 @@ struct FavoritesView: View {
                 DispatchQueue.main.async {
                     if ok { BeadHaptics.success() }
                     if ok {
-                        toastMessage = prefs.usesChineseUI ? "已保存到相册" : "Saved to album"
+                        toastMessage = l10n(.savedToAlbum, prefs: prefs)
                     } else {
-                        toastMessage = err?.localizedDescription ?? (prefs.usesChineseUI ? "保存失败" : "Save failed")
+                        toastMessage = err?.localizedDescription ?? l10n(.saveFailed, prefs: prefs)
                     }
                 }
             }
