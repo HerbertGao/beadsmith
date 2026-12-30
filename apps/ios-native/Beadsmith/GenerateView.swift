@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct GenerateView: View {
     @EnvironmentObject private var app: AppModel
@@ -10,84 +11,216 @@ struct GenerateView: View {
     @State private var errorMessage: String?
     @State private var showPaletteSheet = false
     @State private var syncingSizeFields = false
+    @State private var paletteSwatchHex: [String] = []
 
     private var aspect: Double { max(app.cropAspect, 0.01) }
 
+    private var beadTotal: Int? {
+        guard let w = UInt32(widthText), let h = UInt32(heightText) else { return nil }
+        return Int(w) * Int(h)
+    }
+
     var body: some View {
-        Form {
-            if let errorMessage {
-                Section {
-                    Text(errorMessage).foregroundStyle(.red)
-                }
-            }
-            Section("尺寸（珠数）") {
-                presetRow()
-                HStack {
-                    labeledField("宽", text: $widthText) { onWidthChanged() }
-                    labeledField("高", text: $heightText) { onHeightChanged() }
-                }
-            }
-            Section("色板") {
-                Button {
-                    showPaletteSheet = true
-                } label: {
-                    HStack {
-                        Text(currentPaletteBrand)
-                        Spacer()
-                        Image(systemName: "chevron.up.chevron.down")
-                            .foregroundStyle(.secondary)
+        ZStack(alignment: .bottom) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    cropPreviewCard
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.footnote)
+                            .foregroundStyle(Color.accentColor)
+                            .padding(.horizontal, 4)
                     }
+                    sizeSection
+                    paletteSection
+                    modeSection
+                    optionsSection
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 100)
             }
-            Section("生成模式") {
-                Picker("模式", selection: $app.settings.generator) {
-                    Text("分阶段").tag(GeneratorKind.staged)
-                    Text("Gerstner").tag(GeneratorKind.gerstner)
-                }
-                .pickerStyle(.segmented)
-                .onChange(of: app.settings.generator) { _, _ in app.persistSettings() }
-            }
-            Section("选项") {
-                Toggle("限制颜色数量", isOn: $app.settings.limitColors)
-                    .tint(.accentColor)
-                    .onChange(of: app.settings.limitColors) { _, _ in app.persistSettings() }
-                if app.settings.limitColors {
-                    TextField("最大颜色数", text: $maxColorsText)
-                        .keyboardType(.numberPad)
-                        .onChange(of: maxColorsText) { _, v in
-                            if let n = UInt32(v) { app.settings.maxColors = n; app.persistSettings() }
-                        }
-                }
-                Toggle("去斑", isOn: $app.settings.despeckleOn)
-                    .tint(.accentColor)
-                    .onChange(of: app.settings.despeckleOn) { _, _ in app.persistSettings() }
-                if app.settings.despeckleOn {
-                    TextField("去斑阈值", text: $despeckleText)
-                        .keyboardType(.numberPad)
-                        .onChange(of: despeckleText) { _, v in
-                            if let n = UInt32(v) { app.settings.despeckle = n; app.persistSettings() }
-                        }
-                }
-                Stepper(value: Binding(
-                    get: { Int(app.settings.borderRings) },
-                    set: { app.settings.borderRings = UInt32(max(0, min(Int(contractMaxBorderRings()), $0))); app.persistSettings() }
-                ), in: 0...Int(contractMaxBorderRings())) {
-                    Text("拼板边框圈数 \(app.settings.borderRings)")
-                }
-            }
-            Section {
-                Button(busy ? "生成中…" : "生成图案") { Task { await runGenerate() } }
-                    .disabled(busy)
-            }
+
+            generateBar
         }
+        .beadScreenBackground()
         .navigationTitle("参数")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showPaletteSheet) {
             PalettePickerSheet(selection: $app.settings.paletteId) {
                 app.persistSettings()
+                reloadPaletteSwatch()
             }
         }
-        .onAppear { seedFields() }
+        .onAppear {
+            seedFields()
+            reloadPaletteSwatch()
+        }
+        .onChange(of: app.settings.paletteId) { _, _ in reloadPaletteSwatch() }
+    }
+
+    private var cropPreviewCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("已裁剪")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(BeadColors.textSecondary)
+            HStack(spacing: 14) {
+                Group {
+                    if let data = app.croppedImageData, let img = UIImage(data: data) {
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        BeadColors.chipIdle
+                    }
+                }
+                .frame(width: 72, height: 72)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(BeadColors.border, lineWidth: 1)
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(sizeSummaryLine)
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(BeadColors.textPrimary)
+                        .monospacedDigit()
+                    Text(aspectLabel)
+                        .font(.caption)
+                        .foregroundStyle(BeadColors.textSecondary)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .beadCard()
+    }
+
+    private var sizeSummaryLine: String {
+        let dims = "\(widthText.isEmpty ? "—" : widthText) × \(heightText.isEmpty ? "—" : heightText)"
+        if let total = beadTotal {
+            return "\(dims) · 共 \(beadFormattedCount(total)) 颗"
+        }
+        return dims
+    }
+
+    private var aspectLabel: String {
+        let ratio = aspect
+        if abs(ratio - 1) < 0.05 { return "比例 1:1" }
+        if ratio > 1 { return String(format: "比例 %.2f:1", ratio) }
+        return String(format: "比例 1:%.2f", 1 / ratio)
+    }
+
+    private var sizeSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionTitle("尺寸（珠数）")
+            presetRow()
+            HStack(spacing: 12) {
+                dimensionField(title: "宽", text: $widthText) { onWidthChanged() }
+                dimensionField(title: "高", text: $heightText) { onHeightChanged() }
+            }
+        }
+        .beadCard()
+    }
+
+    private var paletteSection: some View {
+        Button {
+            showPaletteSheet = true
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("色板")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BeadColors.textSecondary)
+                    Text(currentPaletteBrand)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(BeadColors.textPrimary)
+                }
+                Spacer()
+                if !paletteSwatchHex.isEmpty {
+                    beadPaletteSwatch(hexList: paletteSwatchHex)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(BeadColors.textSecondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .beadCard()
+    }
+
+    private var modeSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle("生成模式")
+            Picker("模式", selection: $app.settings.generator) {
+                Text("分阶段").tag(GeneratorKind.staged)
+                Text("Gerstner").tag(GeneratorKind.gerstner)
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: app.settings.generator) { _, _ in app.persistSettings() }
+        }
+        .beadCard()
+    }
+
+    private var optionsSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            sectionTitle("选项")
+            Toggle("限制颜色数量", isOn: $app.settings.limitColors)
+                .tint(Color.accentColor)
+                .onChange(of: app.settings.limitColors) { _, _ in app.persistSettings() }
+            if app.settings.limitColors {
+                TextField("最大颜色数", text: $maxColorsText)
+                    .keyboardType(.numberPad)
+                    .monospacedDigit()
+                    .padding(12)
+                    .background(BeadColors.chipIdle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .onChange(of: maxColorsText) { _, v in
+                        if let n = UInt32(v) { app.settings.maxColors = n; app.persistSettings() }
+                    }
+            }
+            Toggle("去斑", isOn: $app.settings.despeckleOn)
+                .tint(Color.accentColor)
+                .onChange(of: app.settings.despeckleOn) { _, _ in app.persistSettings() }
+            if app.settings.despeckleOn {
+                TextField("去斑阈值", text: $despeckleText)
+                    .keyboardType(.numberPad)
+                    .monospacedDigit()
+                    .padding(12)
+                    .background(BeadColors.chipIdle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .onChange(of: despeckleText) { _, v in
+                        if let n = UInt32(v) { app.settings.despeckle = n; app.persistSettings() }
+                    }
+            }
+        }
+        .beadCard()
+    }
+
+    private var generateBar: some View {
+        VStack(spacing: 0) {
+            Divider().overlay(BeadColors.border)
+            Button {
+                Task { await runGenerate() }
+            } label: {
+                HStack(spacing: 10) {
+                    if busy {
+                        ProgressView()
+                            .tint(.white)
+                    }
+                    Text(busy ? "生成中…" : "生成图案")
+                }
+            }
+            .buttonStyle(BeadPrimaryButtonStyle(isEnabled: !busy))
+            .disabled(busy)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(BeadColors.surface.opacity(0.98))
+        }
+    }
+
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(BeadColors.textSecondary)
     }
 
     private var currentPaletteBrand: String {
@@ -97,27 +230,51 @@ struct GenerateView: View {
     private func presetRow() -> some View {
         let presets = computePresetsForAspect(aspect: aspect)
         return ScrollView(.horizontal, showsIndicators: false) {
-            HStack {
+            HStack(spacing: 8) {
                 ForEach(presets, id: \.width) { p in
+                    let selected = widthText == "\(p.width)" && heightText == "\(p.height)"
                     Button("\(p.width)×\(p.height)") {
+                        BeadHaptics.light()
                         widthText = "\(p.width)"
                         heightText = "\(p.height)"
                         app.settings.width = p.width
                         app.persistSettings()
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(BeadChipStyle(isSelected: selected))
                 }
             }
         }
     }
 
-    private func labeledField(_ title: String, text: Binding<String>, onCommit: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
+    private func dimensionField(title: String, text: Binding<String>, onCommit: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(BeadColors.textSecondary)
             TextField(title, text: text)
                 .keyboardType(.numberPad)
+                .monospacedDigit()
+                .font(.title3.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity)
+                .background(BeadColors.chipIdle, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(BeadColors.border, lineWidth: 1)
+                }
                 .onChange(of: text.wrappedValue) { _, _ in onCommit() }
         }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func reloadPaletteSwatch() {
+        guard let json = try? PaletteLoader.loadJson(paletteId: app.settings.paletteId),
+              let colors = try? parsePaletteColors(paletteJson: json) else {
+            paletteSwatchHex = []
+            return
+        }
+        paletteSwatchHex = colors.map(\.rgbHex)
     }
 
     private func seedFields() {
@@ -194,6 +351,7 @@ struct GenerateView: View {
                 )
             }.value
             guard flowId == app.flowGeneration, app.croppedImageData == cropped else { return }
+            BeadHaptics.success()
             app.generateResult = GenerationResult(
                 output: output,
                 paletteJson: paletteJson,
@@ -223,15 +381,21 @@ private struct PalettePickerSheet: View {
                 } label: {
                     HStack {
                         Text(entry.brand)
+                            .foregroundStyle(BeadColors.textPrimary)
                         Spacer()
                         if entry.id == selection {
-                            Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(Color.accentColor)
                         }
                     }
                 }
-                .foregroundStyle(.primary)
             }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(BeadColors.background)
             .navigationTitle("选择色板")
+            .navigationBarTitleDisplayMode(.inline)
         }
+        .presentationBackground(BeadColors.background)
     }
 }

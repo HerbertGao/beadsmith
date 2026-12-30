@@ -7,15 +7,19 @@ struct RootView: View {
         NavigationStack(path: $app.path) {
             HomeView()
                 .navigationDestination(for: AppRoute.self) { route in
-                    switch route {
-                    case .crop:
-                        CropView()
-                    case .generate:
-                        GenerateView()
-                    case .result:
-                        ResultView()
+                    Group {
+                        switch route {
+                        case .crop:
+                            CropView()
+                        case .generate:
+                            GenerateView()
+                        case .result:
+                            ResultView()
+                        }
                     }
+                    .toolbar(.visible, for: .navigationBar)
                 }
         }
+        .tint(Color.accentColor)
     }
 }

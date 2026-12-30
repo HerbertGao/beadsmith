@@ -71,11 +71,11 @@ struct BeadGridView: View {
                     if row < Int(borderRings) || col < Int(borderRings)
                         || row >= Int(borderRings) + Int(pattern.height)
                         || col >= Int(borderRings) + Int(pattern.width) {
-                        fill = Color(white: 0.95)
+                        fill = BeadColors.surfaceElevated
                     } else {
                         let idx = (row - Int(borderRings)) * Int(pattern.width) + (col - Int(borderRings))
                         let ci = Int(pattern.cells[idx])
-                        fill = ci < colors.count ? Color(hex: colors[ci].rgbHex) : .gray
+                        fill = ci < colors.count ? Color(beadHex: colors[ci].rgbHex) : .gray
                     }
                     context.fill(Path(rect), with: .color(fill))
                     if cell >= 6 {
@@ -113,22 +113,5 @@ struct BeadGridView: View {
         let ci = Int(pattern.cells[idx])
         guard ci < colors.count else { return nil }
         return colors[ci].code
-    }
-}
-
-extension Color {
-    init(hex: String) {
-        var s = hex.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        if s.hasPrefix("#") { s.removeFirst() }
-        if s.count == 3 {
-            s = s.map { String([$0, $0]) }.joined()
-        }
-        var rgb: UInt64 = 0
-        Scanner(string: s).scanHexInt64(&rgb)
-        self.init(
-            red: Double((rgb >> 16) & 0xFF) / 255,
-            green: Double((rgb >> 8) & 0xFF) / 255,
-            blue: Double(rgb & 0xFF) / 255
-        )
     }
 }

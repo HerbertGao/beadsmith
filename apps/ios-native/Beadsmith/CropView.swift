@@ -16,50 +16,81 @@ struct CropView: View {
 
     private let aspectOptions: [(String, Double)] = [
         ("1:1", 1),
-        ("4:3", 4.0 / 3.0),
         ("3:4", 3.0 / 4.0),
+        ("4:3", 4.0 / 3.0),
         ("16:9", 16.0 / 9.0),
     ]
 
     var body: some View {
-        VStack {
+        VStack(spacing: 20) {
             if let previewImage {
-                CropPreview(image: previewImage, aspect: aspect, zoom: zoom, pan: pan, zoomBase: $zoomBase, panBase: $panBase, zoomOut: $zoom, panOut: $pan)
-                    .frame(maxHeight: 420)
-                    .padding()
-                Picker("比例", selection: $aspect) {
-                    ForEach(aspectOptions, id: \.1) { label, value in
-                        Text(label).tag(value)
+                CropPreview(
+                    image: previewImage,
+                    aspect: aspect,
+                    zoom: zoom,
+                    pan: pan,
+                    zoomBase: $zoomBase,
+                    panBase: $panBase,
+                    zoomOut: $zoom,
+                    panOut: $pan
+                )
+                .frame(maxHeight: 400)
+                .padding(.horizontal, 16)
+
+                aspectPicker
+                    .padding(.horizontal, 16)
+
+                HStack(spacing: 10) {
+                    BeadToolButton(title: "左转", systemImage: "rotate.left") {
+                        quarterTurns = (quarterTurns + 3) % 4
+                    }
+                    BeadToolButton(title: "镜像", systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right") {
+                        flipH.toggle()
+                    }
+                    BeadToolButton(title: "重置", systemImage: "arrow.counterclockwise") {
+                        resetFraming()
                     }
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-                HStack {
-                    Button("左转") { quarterTurns = (quarterTurns + 3) % 4 }
-                    Button("镜像") { flipH.toggle() }
-                    Button("重置") { resetFraming() }
-                }
-                .buttonStyle(.bordered)
+                .padding(.horizontal, 16)
             } else if app.pickedImageData != nil {
                 ProgressView("加载图片…")
+                    .tint(Color.accentColor)
             } else {
                 ContentUnavailableView("无图片", systemImage: "photo")
             }
+
             if let errorMessage {
-                Text(errorMessage).foregroundStyle(.red).font(.footnote)
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundStyle(Color.accentColor)
+                    .padding(.horizontal)
             }
         }
+        .beadScreenBackground()
         .navigationTitle("裁剪")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("完成") { confirmCrop() }
+                    .fontWeight(.semibold)
             }
         }
         .onAppear { syncImageSession() }
         .onChange(of: app.pickedImageData) { _, _ in syncImageSession() }
         .onChange(of: quarterTurns) { _, _ in refreshPreviewImage() }
         .onChange(of: flipH) { _, _ in refreshPreviewImage() }
+    }
+
+    private var aspectPicker: some View {
+        HStack(spacing: 8) {
+            ForEach(aspectOptions, id: \.1) { label, value in
+                Button(label) {
+                    BeadHaptics.light()
+                    aspect = value
+                }
+                .buttonStyle(BeadChipStyle(isSelected: abs(aspect - value) < 0.001))
+            }
+        }
     }
 
     private func syncImageSession() {
@@ -129,6 +160,7 @@ struct CropView: View {
             errorMessage = "编码失败"
             return
         }
+        BeadHaptics.success()
         app.croppedImageData = png
         app.cropAspect = aspect
         app.path.append(.generate)
@@ -153,7 +185,8 @@ private struct CropPreview: View {
                 aspect: aspect
             )
             ZStack {
-                Color.black.opacity(0.85)
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(BeadColors.cropWorkbench)
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
@@ -161,10 +194,12 @@ private struct CropPreview: View {
                     .offset(pan)
                     .frame(width: frameSize.width, height: frameSize.height)
                     .clipped()
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(Color.white.opacity(0.9), lineWidth: 2)
-                    }
+                    .overlay { CropCompositionOverlay() }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(BeadColors.border.opacity(0.5), lineWidth: 1)
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .contentShape(Rectangle())
@@ -178,6 +213,58 @@ private struct CropPreview: View {
                     .onChanged { zoomOut = max(1, zoomBase * $0) }
                     .onEnded { _ in zoomBase = zoomOut }
             )
+        }
+    }
+}
+
+private struct CropCompositionOverlay: View {
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let corner: CGFloat = min(w, h) * 0.08
+            ZStack {
+                Path { p in
+                    for i in 1..<3 {
+                        let x = w * CGFloat(i) / 3
+                        let y = h * CGFloat(i) / 3
+                        p.move(to: CGPoint(x: x, y: 0))
+                        p.addLine(to: CGPoint(x: x, y: h))
+                        p.move(to: CGPoint(x: 0, y: y))
+                        p.addLine(to: CGPoint(x: w, y: y))
+                    }
+                }
+                .stroke(Color.white.opacity(0.35), lineWidth: 0.75)
+
+                RoundedRectangle(cornerRadius: 2)
+                    .stroke(Color.white.opacity(0.92), lineWidth: 2)
+
+                cornerMarkers(size: CGSize(width: w, height: h), len: corner)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func cornerMarkers(size: CGSize, len: CGFloat) -> some View {
+        Canvas { context, _ in
+            var stroke = StrokeStyle(lineWidth: 3, lineCap: .round)
+            let color = Color.white
+            let inset: CGFloat = 2
+            let w = size.width
+            let h = size.height
+            let corners: [(CGPoint, CGPoint, CGPoint)] = [
+                (CGPoint(x: inset, y: inset + len), CGPoint(x: inset, y: inset), CGPoint(x: inset + len, y: inset)),
+                (CGPoint(x: w - inset - len, y: inset), CGPoint(x: w - inset, y: inset), CGPoint(x: w - inset, y: inset + len)),
+                (CGPoint(x: w - inset, y: h - inset - len), CGPoint(x: w - inset, y: h - inset), CGPoint(x: w - inset - len, y: h - inset)),
+                (CGPoint(x: inset + len, y: h - inset), CGPoint(x: inset, y: h - inset), CGPoint(x: inset, y: h - inset - len)),
+            ]
+            for (a, b, c) in corners {
+                var path = Path()
+                path.move(to: a)
+                path.addLine(to: b)
+                path.addLine(to: c)
+                context.stroke(path, with: .color(color), style: stroke)
+            }
         }
     }
 }

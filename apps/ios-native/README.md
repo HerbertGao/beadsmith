@@ -5,6 +5,7 @@ SwiftUI 壳应用，通过 **UniFFI** 调用 `crates/bead-uniffi`（内部仍只
 ## 前置条件
 
 - macOS + **Xcode 15+**（部署目标 **iOS 17**；使用 `PhotosPicker`、`NavigationStack`、`ContentUnavailableView` 等 API）
+- 品牌资源在 `Beadsmith/Assets.xcassets`（`AppIcon`、`AccentColor` 珊瑚红、`BrandIcon` 复用 Flutter 拼豆爱心图标）
 - Rust **stable** 需满足当前 `Cargo.lock`（含 `cargo-platform` 0.3.5 等）；本地请 `rustup update stable`
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen)：`brew install xcodegen`
 - Rust（rustup）及 iOS 目标：
