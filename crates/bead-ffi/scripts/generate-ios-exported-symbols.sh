@@ -10,6 +10,7 @@ fi
 
 LIB="$1"
 OUT="$2"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 if [ ! -f "$LIB" ]; then
   echo "error: static library not found: $LIB" >&2
@@ -19,8 +20,8 @@ fi
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 
-# Archive members each contribute symbols; keep external text/data symbols.
-nm -gU "$LIB" | awk '/ [TBSD] / {print $NF}' | sort -u >"$tmp"
+# Use Rust's llvm-nm: Xcode's nm errors on Rust LLVM object attributes (CI Xcode 26).
+"$SCRIPT_DIR/rust-staticlib-nm.sh" "$LIB" | awk '/ [TBSD] / {print $NF}' | sort -u >"$tmp"
 
 if ! grep -q '_frb_get_rust_content_hash' "$tmp"; then
   echo "error: $LIB has no _frb_get_rust_content_hash — wrong arch or empty build?" >&2

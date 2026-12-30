@@ -37,7 +37,9 @@ iOS and Android are both verified targets.
    ```bash
    crates/bead-ffi/scripts/build-ios.sh
    ```
-   This cross-compiles `bead-ffi` to `libbead_ffi.a` for device
+   Installs the rustup `llvm-tools` component when needed so symbol extraction
+   from the `.a` uses Rust's `llvm-nm` (recent Xcode `nm` cannot read Rust LLVM
+   objects). This cross-compiles `bead-ffi` to `libbead_ffi.a` for device
    (`aarch64-apple-ios`) and both simulator triples. No bridge logic changes —
    the crate just gained a `staticlib` crate-type.
 

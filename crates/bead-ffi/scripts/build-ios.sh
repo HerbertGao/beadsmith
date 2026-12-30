@@ -27,6 +27,8 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 rustup target add "${TARGETS[@]}"
 
 TC="$(rustup show active-toolchain | cut -d' ' -f1)"
+# llvm-nm from this toolchain reads Rust object files (Xcode nm cannot).
+rustup component add llvm-tools --toolchain "$TC"
 SYSROOT="$(rustup run "$TC" rustc --print sysroot)"
 
 cd "$REPO_ROOT"
