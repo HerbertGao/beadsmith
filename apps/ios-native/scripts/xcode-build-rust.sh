@@ -10,7 +10,7 @@ SYSROOT="$(rustup run "$TC" rustc --print sysroot)"
 export PATH="$SYSROOT/bin:$PATH"
 
 if [ "${PLATFORM_NAME:-}" = "iphonesimulator" ]; then
-  if [ "${ARCHS:-}" = "arm64" ] || [ "${ARCHS:-}" = "arm64e" ]; then
+  if [[ "${ARCHS:-}" == *arm64* ]]; then
     TARGET="aarch64-apple-ios-sim"
   else
     TARGET="x86_64-apple-ios"

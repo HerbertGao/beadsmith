@@ -9,6 +9,7 @@ struct GenerateView: View {
     @State private var busy = false
     @State private var errorMessage: String?
     @State private var showPaletteSheet = false
+    @State private var syncingSizeFields = false
 
     private var aspect: Double { max(app.cropAspect, 0.01) }
 
@@ -120,34 +121,35 @@ struct GenerateView: View {
     }
 
     private func seedFields() {
-        let pair = computeLockedGridPair(
-            value: app.settings.width,
-            aspect: aspect,
-            valueIsWidth: true
+        applyLockedPair(
+            computeLockedGridPair(value: app.settings.width, aspect: aspect, valueIsWidth: true),
+            persistWidth: false
         )
-        widthText = "\(pair.width)"
-        heightText = "\(pair.height)"
         maxColorsText = "\(app.settings.maxColors)"
         despeckleText = "\(app.settings.despeckle)"
     }
 
-    private func onWidthChanged() {
-        guard let w = UInt32(widthText) else { return }
-        let pair = computeLockedGridPair(value: w, aspect: aspect, valueIsWidth: true)
+    private func applyLockedPair(_ pair: GridSizeDto, persistWidth: Bool) {
+        syncingSizeFields = true
+        widthText = "\(pair.width)"
         heightText = "\(pair.height)"
-        if "\(pair.width)" != widthText { widthText = "\(pair.width)" }
-        app.settings.width = pair.width
-        app.persistSettings()
+        syncingSizeFields = false
+        if persistWidth {
+            app.settings.width = pair.width
+            app.persistSettings()
+        }
+    }
+
+    private func onWidthChanged() {
+        guard !syncingSizeFields, let w = UInt32(widthText) else { return }
+        applyLockedPair(computeLockedGridPair(value: w, aspect: aspect, valueIsWidth: true), persistWidth: true)
     }
 
     private func onHeightChanged() {
-        guard let h = UInt32(heightText) else { return }
-        let pair = computeLockedGridPair(value: h, aspect: aspect, valueIsWidth: false)
-        widthText = "\(pair.width)"
-        if "\(pair.height)" != heightText { heightText = "\(pair.height)" }
+        guard !syncingSizeFields, let h = UInt32(heightText) else { return }
+        applyLockedPair(computeLockedGridPair(value: h, aspect: aspect, valueIsWidth: false), persistWidth: false)
     }
 
-    @MainActor
     private func runGenerate() async {
         guard let cropped = app.croppedImageData else {
             errorMessage = "请先完成裁剪"
@@ -167,24 +169,31 @@ struct GenerateView: View {
         }
         busy = true
         errorMessage = nil
+        await Task.yield()
+        let settings = app.settings
+        let paletteId = settings.paletteId
+        let maxField = UInt32(maxColorsText)
+        let despeckleField = UInt32(despeckleText)
         defer { busy = false }
         do {
-            let paletteJson = try PaletteLoader.loadJson(paletteId: app.settings.paletteId)
-            let output = try PatternService.generate(
-                imageData: cropped,
-                paletteJson: paletteJson,
-                width: width,
-                height: height,
-                limitColors: app.settings.limitColors,
-                maxColorsField: UInt32(maxColorsText),
-                despeckleOn: app.settings.despeckleOn,
-                despeckleField: UInt32(despeckleText),
-                generator: app.settings.generator
-            )
+            let paletteJson = try PaletteLoader.loadJson(paletteId: paletteId)
+            let output = try await Task.detached(priority: .userInitiated) {
+                try PatternService.generate(
+                    imageData: cropped,
+                    paletteJson: paletteJson,
+                    width: width,
+                    height: height,
+                    limitColors: settings.limitColors,
+                    maxColorsField: maxField,
+                    despeckleOn: settings.despeckleOn,
+                    despeckleField: despeckleField,
+                    generator: settings.generator
+                )
+            }.value
             app.generateResult = GenerationResult(
                 output: output,
                 paletteJson: paletteJson,
-                borderRings: app.settings.borderRings
+                borderRings: settings.borderRings
             )
             app.path.append(.result)
         } catch let err as BeadsmithError {

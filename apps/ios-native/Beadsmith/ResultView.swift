@@ -51,6 +51,7 @@ struct ResultView: View {
                 pattern: result.output.pattern,
                 colors: colors,
                 borderRings: result.borderRings,
+                gridPng: result.output.gridPng,
                 selectedCode: $selectedCode
             )
             HStack {

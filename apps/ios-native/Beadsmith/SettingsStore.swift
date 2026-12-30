@@ -42,6 +42,7 @@ struct GenerateSettingsState: Equatable {
 
 final class SettingsStore {
     private let defaults = UserDefaults.standard
+    private static let flutterPrefix = "flutter."
 
     private enum Key {
         static let paletteId = "settings.paletteId"
@@ -54,18 +55,38 @@ final class SettingsStore {
         static let borderRings = "settings.borderRings"
     }
 
+    private func string(forKey key: String) -> String? {
+        defaults.string(forKey: key) ?? defaults.string(forKey: Self.flutterPrefix + key)
+    }
+
+    private func bool(forKey key: String) -> Bool? {
+        if defaults.object(forKey: key) != nil { return defaults.bool(forKey: key) }
+        if defaults.object(forKey: Self.flutterPrefix + key) != nil {
+            return defaults.bool(forKey: Self.flutterPrefix + key)
+        }
+        return nil
+    }
+
+    private func integer(forKey key: String) -> Int? {
+        if defaults.object(forKey: key) != nil { return defaults.integer(forKey: key) }
+        if defaults.object(forKey: Self.flutterPrefix + key) != nil {
+            return defaults.integer(forKey: Self.flutterPrefix + key)
+        }
+        return nil
+    }
+
     func load() -> GenerateSettingsState {
         let base = GenerateSettingsState.defaults()
         return GenerateSettingsState(
             dto: normalizeSettings(settings: GenerateSettingsDto(
-                paletteId: defaults.string(forKey: Key.paletteId) ?? base.paletteId,
-                generator: GeneratorKind.fromStored(defaults.string(forKey: Key.generator)) ?? base.generator,
-                limitColors: defaults.object(forKey: Key.limitColors) as? Bool ?? base.limitColors,
-                maxColors: UInt32(defaults.integer(forKey: Key.maxColors)).nonZeroOr(base.maxColors),
-                despeckleOn: defaults.object(forKey: Key.despeckleOn) as? Bool ?? base.despeckleOn,
-                despeckle: UInt32(defaults.integer(forKey: Key.despeckle)).nonZeroOr(base.despeckle),
-                width: UInt32(defaults.integer(forKey: Key.width)).nonZeroOr(base.width),
-                borderRings: UInt32(defaults.integer(forKey: Key.borderRings))
+                paletteId: string(forKey: Key.paletteId) ?? base.paletteId,
+                generator: GeneratorKind.fromStored(string(forKey: Key.generator)) ?? base.generator,
+                limitColors: bool(forKey: Key.limitColors) ?? base.limitColors,
+                maxColors: integer(forKey: Key.maxColors).map { UInt32($0) }.flatMap { $0 == 0 ? nil : $0 } ?? base.maxColors,
+                despeckleOn: bool(forKey: Key.despeckleOn) ?? base.despeckleOn,
+                despeckle: integer(forKey: Key.despeckle).map { UInt32($0) }.flatMap { $0 == 0 ? nil : $0 } ?? base.despeckle,
+                width: integer(forKey: Key.width).map { UInt32($0) }.flatMap { $0 == 0 ? nil : $0 } ?? base.width,
+                borderRings: UInt32(integer(forKey: Key.borderRings) ?? Int(base.borderRings))
             ))
         )
     }
@@ -80,12 +101,6 @@ final class SettingsStore {
         defaults.set(Int(normalized.despeckle), forKey: Key.despeckle)
         defaults.set(Int(normalized.width), forKey: Key.width)
         defaults.set(Int(normalized.borderRings), forKey: Key.borderRings)
-    }
-}
-
-private extension UInt32 {
-    func nonZeroOr(_ fallback: UInt32) -> UInt32 {
-        self == 0 ? fallback : self
     }
 }
 
