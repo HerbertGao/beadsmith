@@ -2,6 +2,8 @@
 
 SwiftUI 壳应用，通过 **UniFFI** 调用 `crates/bead-uniffi`（内部仍只走 `bead-core::pipeline::generate_pattern`）。与 `apps/mobile` 的 Flutter + FRB 路线并存，直至原生端能力对齐并可上架。
 
+主界面为底部 **TabView**：**创作**（选图→裁剪→参数→结果）、**收藏**（本地 `Documents/projects/{id}/` 方案库）、**我的**（关于 / 隐私 / 主题 / 语言）。创作流程全屏时自动隐藏 Tab 栏。
+
 ## 前置条件
 
 - macOS + **Xcode 15+**（部署目标 **iOS 17**；使用 `PhotosPicker`、`NavigationStack`、`ContentUnavailableView` 等 API）

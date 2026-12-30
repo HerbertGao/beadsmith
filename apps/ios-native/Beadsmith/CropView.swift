@@ -170,7 +170,7 @@ struct CropView: View {
         BeadHaptics.success()
         app.croppedImageData = png
         app.cropAspect = aspect
-        app.path.append(.generate)
+        app.creationPath.append(.generate)
     }
 }
 

@@ -399,7 +399,7 @@ struct GenerateView: View {
                 paletteJson: paletteJson,
                 borderRings: settings.borderRings
             )
-            app.path.append(.result)
+            app.creationPath.append(.result)
         } catch let err as BeadsmithError {
             errorMessage = err.localizedDescription
         } catch {

@@ -3,11 +3,16 @@ import SwiftUI
 @main
 struct BeadsmithApp: App {
     @StateObject private var appModel = AppModel()
+    @StateObject private var preferences = AppPreferences()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(appModel)
+                .environmentObject(preferences)
+                .environment(\.appPreferences, preferences)
+                .environment(\.locale, preferences.effectiveLocale)
+                .preferredColorScheme(preferences.preferredColorScheme)
         }
     }
 }

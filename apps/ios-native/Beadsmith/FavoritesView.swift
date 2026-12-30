@@ -1,0 +1,193 @@
+import Photos
+import SwiftUI
+
+enum FavoriteRoute: Hashable {
+    case detail(String)
+}
+
+struct FavoritesView: View {
+    @EnvironmentObject private var app: AppModel
+    @EnvironmentObject private var prefs: AppPreferences
+    @State private var renameTarget: ProjectSummary?
+    @State private var renameText = ""
+    @State private var deleteTarget: ProjectSummary?
+    @State private var toastMessage: String?
+
+    private let columns = [
+        GridItem(.flexible(), spacing: 12),
+        GridItem(.flexible(), spacing: 12),
+    ]
+
+    var body: some View {
+        Group {
+            if app.projectStore.projects.isEmpty {
+                emptyState
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: columns, spacing: 14) {
+                        ForEach(app.projectStore.projects) { project in
+                            NavigationLink(value: FavoriteRoute.detail(project.id)) {
+                                projectCard(project)
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button {
+                                    renameTarget = project
+                                    renameText = project.name
+                                } label: {
+                                    Label(l10n(.rename, prefs: prefs), systemImage: "pencil")
+                                }
+                                Button {
+                                    exportProject(project)
+                                } label: {
+                                    Label(l10n(.exportToAlbum, prefs: prefs), systemImage: "square.and.arrow.down")
+                                }
+                                Button(role: .destructive) {
+                                    deleteTarget = project
+                                } label: {
+                                    Label(l10n(.delete, prefs: prefs), systemImage: "trash")
+                                }
+                            }
+                        }
+                    }
+                    .padding(16)
+                }
+            }
+        }
+        .beadScreenBackground()
+        .navigationTitle(l10n(.tabFavorites, prefs: prefs))
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(for: FavoriteRoute.self) { route in
+            switch route {
+            case .detail(let id):
+                ResultView(favoriteProjectId: id)
+                    .toolbar(.hidden, for: .tabBar)
+                    .toolbar(.visible, for: .navigationBar)
+            }
+        }
+        .onAppear {
+            app.projectStore.reload()
+        }
+        .alert(l10n(.rename, prefs: prefs), isPresented: Binding(
+            get: { renameTarget != nil },
+            set: { if !$0 { renameTarget = nil } }
+        )) {
+            TextField(l10n(.newName, prefs: prefs), text: $renameText)
+            Button(l10n(.cancel, prefs: prefs), role: .cancel) { renameTarget = nil }
+            Button(l10n(.rename, prefs: prefs)) {
+                if let target = renameTarget {
+                    try? app.projectStore.rename(id: target.id, name: renameText)
+                }
+                renameTarget = nil
+            }
+        }
+        .alert(l10n(.deleteProjectTitle, prefs: prefs), isPresented: Binding(
+            get: { deleteTarget != nil },
+            set: { if !$0 { deleteTarget = nil } }
+        )) {
+            Button(l10n(.cancel, prefs: prefs), role: .cancel) { deleteTarget = nil }
+            Button(l10n(.delete, prefs: prefs), role: .destructive) {
+                if let target = deleteTarget {
+                    try? app.projectStore.delete(id: target.id)
+                    app.favoritesPath.removeAll { route in
+                        if case .detail(let id) = route { return id == target.id }
+                        return false
+                    }
+                }
+                deleteTarget = nil
+            }
+        } message: {
+            Text(l10n(.deleteProjectMessage, prefs: prefs))
+        }
+        .alert("提示", isPresented: Binding(
+            get: { toastMessage != nil },
+            set: { if !$0 { toastMessage = nil } }
+        )) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(toastMessage ?? "")
+        }
+    }
+
+    private var emptyState: some View {
+        ContentUnavailableView {
+            Label(l10n(.favoritesEmptyTitle, prefs: prefs), systemImage: "heart")
+        } description: {
+            Text(l10n(.favoritesEmptySubtitle, prefs: prefs))
+        } actions: {
+            Button(l10n(.goCreate, prefs: prefs)) {
+                app.selectedTab = .create
+            }
+            .buttonStyle(BeadPrimaryButtonStyle())
+        }
+        .padding()
+    }
+
+    private func projectCard(_ project: ProjectSummary) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(BeadColors.surfaceElevated)
+                if let uiImage = UIImage(contentsOfFile: project.previewFileURL.path) {
+                    Image(uiImage: uiImage)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Image(systemName: "square.grid.3x3")
+                        .font(.largeTitle)
+                        .foregroundStyle(BeadColors.textSecondary)
+                }
+            }
+            .frame(height: 148)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(BeadColors.border, lineWidth: 1)
+            }
+
+            Text(project.name)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(BeadColors.textPrimary)
+                .lineLimit(2)
+
+            Text("\(project.width)×\(project.height)")
+                .font(.caption)
+                .foregroundStyle(BeadColors.textSecondary)
+                .monospacedDigit()
+        }
+        .padding(10)
+        .background(BeadColors.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(BeadColors.border, lineWidth: 1)
+        }
+    }
+
+    private func exportProject(_ project: ProjectSummary) {
+        guard let png = try? app.projectStore.gridPngData(id: project.id) else {
+            toastMessage = prefs.usesChineseUI ? "导出失败" : "Export failed"
+            return
+        }
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            guard status == .authorized || status == .limited else {
+                DispatchQueue.main.async {
+                    toastMessage = prefs.usesChineseUI ? "需要相册写入权限" : "Photo library permission required"
+                }
+                return
+            }
+            PHPhotoLibrary.shared().performChanges({
+                let req = PHAssetCreationRequest.forAsset()
+                req.addResource(with: .photo, data: png, options: nil)
+            }) { ok, err in
+                DispatchQueue.main.async {
+                    if ok { BeadHaptics.success() }
+                    if ok {
+                        toastMessage = prefs.usesChineseUI ? "已保存到相册" : "Saved to album"
+                    } else {
+                        toastMessage = err?.localizedDescription ?? (prefs.usesChineseUI ? "保存失败" : "Save failed")
+                    }
+                }
+            }
+        }
+    }
+}

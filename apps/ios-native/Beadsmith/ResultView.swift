@@ -4,14 +4,34 @@ import UIKit
 
 struct ResultView: View {
     @EnvironmentObject private var app: AppModel
+    @EnvironmentObject private var prefs: AppPreferences
+
+    /// When set, loads a saved project without touching `app.generateResult`.
+    var favoriteProjectId: String? = nil
+
+    @State private var favoriteResult: GenerationResult?
+    @State private var loadError: String?
     @State private var selectedCode: String?
     @State private var showStatsSheet = false
     @State private var saveMessage: String?
 
+    private var isFavoriteMode: Bool { favoriteProjectId != nil }
+
+    private var activeResult: GenerationResult? {
+        if isFavoriteMode {
+            return favoriteResult
+        }
+        return app.generateResult
+    }
+
     var body: some View {
         Group {
-            if let result = app.generateResult {
-                resultContent(result)
+            if let loadError {
+                ContentUnavailableView("无法打开", systemImage: "exclamationmark.triangle", description: Text(loadError))
+            } else if let result = activeResult {
+                resultContent(result, mutable: !isFavoriteMode)
+            } else if isFavoriteMode {
+                ProgressView()
             } else {
                 ContentUnavailableView("暂无结果", systemImage: "square.grid.3x3")
             }
@@ -19,11 +39,24 @@ struct ResultView: View {
         .beadScreenBackground()
         .navigationTitle("结果")
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: favoriteProjectId) {
+            guard let id = favoriteProjectId else { return }
+            favoriteResult = nil
+            loadError = nil
+            do {
+                favoriteResult = try app.projectStore.loadGenerationResult(id: id)
+            } catch {
+                loadError = error.localizedDescription
+            }
+        }
         .toolbar {
-            if app.generateResult != nil {
+            if activeResult != nil {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button("汇总") { copySummary() }
-                    Button("保存") { saveGridImage() }
+                    if !isFavoriteMode {
+                        Button(l10n(.favorite, prefs: prefs)) { addToFavorites() }
+                    }
+                    Button(l10n(.saveToAlbum, prefs: prefs)) { saveGridImage() }
                 }
             }
         }
@@ -36,14 +69,14 @@ struct ResultView: View {
             Text(saveMessage ?? "")
         }
         .sheet(isPresented: $showStatsSheet) {
-            if let result = app.generateResult {
+            if let result = activeResult {
                 statsSheet(result)
             }
         }
     }
 
     @ViewBuilder
-    private func resultContent(_ result: GenerationResult) -> some View {
+    private func resultContent(_ result: GenerationResult, mutable: Bool) -> some View {
         let colors = (try? parsePaletteColors(paletteJson: result.paletteJson)) ?? []
         let stats = result.output.stats
         VStack(spacing: 0) {
@@ -56,7 +89,7 @@ struct ResultView: View {
                 borderRings: result.borderRings,
                 selectedCode: $selectedCode
             )
-            resultFooter(result, stats: stats)
+            resultFooter(result, stats: stats, mutable: mutable)
         }
     }
 
@@ -90,29 +123,41 @@ struct ResultView: View {
         .padding(.vertical, 8)
     }
 
-    private func resultFooter(_ result: GenerationResult, stats: [ColorStatDto]) -> some View {
+    private func resultFooter(_ result: GenerationResult, stats: [ColorStatDto], mutable: Bool) -> some View {
         let pattern = result.output.pattern
         let totalBeads = Int(pattern.width) * Int(pattern.height)
         return VStack(spacing: 10) {
             HStack(spacing: 12) {
-                Label {
-                    Stepper(value: Binding(
-                        get: { Int(result.borderRings) },
-                        set: { newVal in
-                            guard var r = app.generateResult else { return }
-                            r.borderRings = UInt32(max(0, min(Int(contractMaxBorderRings()), newVal)))
-                            app.generateResult = r
-                            BeadHaptics.light()
+                if mutable {
+                    Label {
+                        Stepper(value: Binding(
+                            get: { Int(result.borderRings) },
+                            set: { newVal in
+                                guard var r = app.generateResult else { return }
+                                r.borderRings = UInt32(max(0, min(Int(contractMaxBorderRings()), newVal)))
+                                app.generateResult = r
+                                BeadHaptics.light()
+                            }
+                        ), in: 0...Int(contractMaxBorderRings())) {
+                            Text("边框")
+                                .font(.subheadline.weight(.medium))
                         }
-                    ), in: 0...Int(contractMaxBorderRings())) {
+                    } icon: {
+                        Image(systemName: "square.dashed")
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    .monospacedDigit()
+                } else {
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.dashed")
+                            .foregroundStyle(Color.accentColor)
                         Text("边框")
                             .font(.subheadline.weight(.medium))
+                        Text("\(result.borderRings)")
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
                     }
-                } icon: {
-                    Image(systemName: "square.dashed")
-                        .foregroundStyle(Color.accentColor)
                 }
-                .monospacedDigit()
 
                 Spacer()
 
@@ -201,14 +246,32 @@ struct ResultView: View {
     }
 
     private func copySummary() {
-        guard let summary = app.generateResult?.output.summary else { return }
+        guard let summary = activeResult?.output.summary else { return }
         UIPasteboard.general.string = summary
         BeadHaptics.success()
         saveMessage = "汇总已复制到剪贴板"
     }
 
+    private func addToFavorites() {
+        guard let result = app.generateResult else { return }
+        let paletteId = app.settings.paletteId
+        let paletteName = resolvePaletteId(paletteId: paletteId).brand
+        do {
+            _ = try app.projectStore.saveFavorite(
+                from: result,
+                paletteId: paletteId,
+                paletteName: paletteName,
+                name: nil
+            )
+            BeadHaptics.success()
+            saveMessage = l10n(.favoritedToast, prefs: prefs)
+        } catch {
+            saveMessage = error.localizedDescription
+        }
+    }
+
     private func saveGridImage() {
-        guard let png = app.generateResult?.output.gridPng else { return }
+        guard let png = activeResult?.output.gridPng else { return }
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
             guard status == .authorized || status == .limited else {
                 DispatchQueue.main.async { saveMessage = "需要相册写入权限" }

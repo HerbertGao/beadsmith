@@ -2,6 +2,12 @@ import Foundation
 import SwiftUI
 import PhotosUI
 
+enum AppTab: Hashable {
+    case create
+    case favorites
+    case profile
+}
+
 enum AppRoute: Hashable {
     case crop
     case generate
@@ -10,7 +16,9 @@ enum AppRoute: Hashable {
 
 @MainActor
 final class AppModel: ObservableObject {
-    @Published var path: [AppRoute] = []
+    @Published var selectedTab: AppTab = .create
+    @Published var creationPath: [AppRoute] = []
+    @Published var favoritesPath: [FavoriteRoute] = []
     @Published var pickedImageData: Data?
     @Published var croppedImageData: Data?
     @Published var cropAspect: Double = 1.0
@@ -20,14 +28,17 @@ final class AppModel: ObservableObject {
     private(set) var flowGeneration: UInt64 = 0
 
     let settingsStore: SettingsStore
+    let projectStore: ProjectStore
 
-    init(settingsStore: SettingsStore = SettingsStore()) {
+    init(settingsStore: SettingsStore = SettingsStore(), projectStore: ProjectStore = ProjectStore()) {
         self.settingsStore = settingsStore
+        self.projectStore = projectStore
         self.settings = settingsStore.load()
+        projectStore.reload()
     }
 
     func resetFlow() {
-        path = []
+        creationPath = []
         pickedImageData = nil
         croppedImageData = nil
         generateResult = nil

@@ -62,7 +62,7 @@ struct HomeView: View {
                         app.beginNewImageFlow()
                         app.pickedImageData = data
                         app.cropAspect = 1.0
-                        app.path = [.crop]
+                        app.creationPath = [.crop]
                     }
                 }
             }
