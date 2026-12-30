@@ -32,12 +32,12 @@ void paintCellCodeLabel(
   if (layoutSide * visualScale < kMinCellSideForCodeLabel || code.isEmpty) return;
 
   final fg = contrastingLabelOn(beadColor);
-  final pad = 1.0;
-  final maxW = innerRect.width - pad * 2;
-  final maxH = innerRect.height - pad * 2;
-  if (maxW <= 0 || maxH <= 0) return;
-
   final scale = visualScale > 0 ? visualScale : 1.0;
+  // ~1 screen px inset; shrinks in layout coords when zoomed so fit checks see more room.
+  final layoutPad = 1.0 / scale;
+  final maxW = innerRect.width - layoutPad * 2;
+  final maxH = innerRect.height - layoutPad * 2;
+  if (maxW <= 0 || maxH <= 0) return;
   final visualSide = layoutSide * scale;
   // Typography targets on-screen px; canvas text is painted pre-Transform and scaled with cells.
   var visualFontSize = (visualSide * 0.38).clamp(kMinCellCodeFontSize, 14.0);
