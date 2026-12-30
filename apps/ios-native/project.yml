@@ -24,6 +24,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.beadsmith.beadsmith
         PRODUCT_NAME: 拼豆匠
+        # Orientations (iPhone + iPad multitasking) are defined in Beadsmith/Info.plist, not INFOPLIST_KEY_*.
         INFOPLIST_FILE: Beadsmith/Info.plist
         MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "2"
