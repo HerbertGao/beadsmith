@@ -23,15 +23,23 @@ if ! command -v nm >/dev/null; then
   exit 1
 fi
 
-# FRB looks up "frb_get_rust_content_hash" via dlsym; Mach-O lists _prefixed names.
-if ! nm -gU "$RUNNER" 2>/dev/null | grep -q '_frb_get_rust_content_hash'; then
-  echo "error: _frb_get_rust_content_hash missing from $RUNNER" >&2
-  echo "hint: check DEAD_CODE_STRIPPING, STRIP_STYLE, and bead_ffi.xcconfig force_load" >&2
-  nm -gU "$RUNNER" 2>/dev/null | grep -i frb | head -20 || true
+symtab="$(mktemp)"
+trap 'rm -f "$symtab"' EXIT
+if ! nm -gU "$RUNNER" >"$symtab" 2>/dev/null; then
+  echo "error: nm failed on $RUNNER" >&2
   exit 1
 fi
 
-if ! nm -gU "$RUNNER" 2>/dev/null | grep -qi bead; then
+# FRB looks up "frb_get_rust_content_hash" via dlsym; Mach-O lists _prefixed names.
+# Avoid piping nm into grep -q under pipefail: early grep exit can SIGPIPE nm.
+if ! grep -q '_frb_get_rust_content_hash' "$symtab"; then
+  echo "error: _frb_get_rust_content_hash missing from $RUNNER" >&2
+  echo "hint: check DEAD_CODE_STRIPPING, STRIP_STYLE, and bead_ffi.xcconfig force_load" >&2
+  grep -i frb "$symtab" | head -20 || true
+  exit 1
+fi
+
+if ! grep -qi bead "$symtab"; then
   echo "warning: no bead-related globals in Runner (engine may still be present)" >&2
 fi
 
