@@ -74,7 +74,7 @@ struct PrivacyPolicyView: View {
 
     var body: some View {
         ScrollView {
-            Text(PrivacyContent.body(languageMode: prefs.languageMode))
+            privacyMarkdown
                 .font(.body)
                 .foregroundStyle(BeadColors.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -83,5 +83,18 @@ struct PrivacyPolicyView: View {
         .beadScreenBackground()
         .navigationTitle(l10n(.privacyPolicy, prefs: prefs))
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder
+    private var privacyMarkdown: some View {
+        let raw = PrivacyContent.body(languageMode: prefs.languageMode)
+        if let attributed = try? AttributedString(
+            markdown: raw,
+            options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .full)
+        ) {
+            Text(attributed)
+        } else {
+            Text(raw)
+        }
     }
 }

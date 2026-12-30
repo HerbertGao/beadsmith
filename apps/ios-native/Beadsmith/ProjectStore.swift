@@ -41,7 +41,13 @@ final class ProjectStore: ObservableObject {
         projectsRoot.appendingPathComponent(id, isDirectory: true)
     }
 
-    func saveFavorite(from result: GenerationResult, paletteId: String, paletteName: String, name: String?) throws -> String {
+    func saveFavorite(
+        from result: GenerationResult,
+        paletteId: String,
+        paletteName: String,
+        languageMode: AppLanguageMode,
+        name: String?
+    ) throws -> String {
         try fileManager.createDirectory(at: projectsRoot, withIntermediateDirectories: true)
         let id = UUID().uuidString.lowercased()
         let tmp = projectsRoot.appendingPathComponent(".tmp-\(id)", isDirectory: true)
@@ -55,7 +61,7 @@ final class ProjectStore: ObservableObject {
         let stats = result.output.stats
         let meta = ProjectMeta(
             id: id,
-            name: name ?? defaultName(),
+            name: name ?? defaultName(languageMode: languageMode),
             createdAt: Date(),
             width: result.output.pattern.width,
             height: result.output.pattern.height,
@@ -127,11 +133,17 @@ final class ProjectStore: ObservableObject {
         try Data(contentsOf: projectDirectory(id: id).appendingPathComponent("grid.png"))
     }
 
-    private func defaultName() -> String {
+    private func defaultName(languageMode: AppLanguageMode) -> String {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh-Hans")
-        formatter.dateFormat = "M月d日 HH:mm"
-        return "方案 \(formatter.string(from: Date()))"
+        let date = Date()
+        if AppLanguageResolution.usesChineseUI(languageMode) {
+            formatter.locale = Locale(identifier: "zh-Hans")
+            formatter.dateFormat = "M月d日 HH:mm"
+            return "方案 \(formatter.string(from: date))"
+        }
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MMM d, HH:mm"
+        return "Pattern \(formatter.string(from: date))"
     }
 
     private func scanProjects() -> [ProjectSummary] {

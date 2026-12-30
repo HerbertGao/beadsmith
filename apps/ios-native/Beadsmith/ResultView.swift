@@ -51,12 +51,30 @@ struct ResultView: View {
         }
         .toolbar {
             if activeResult != nil {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("汇总") { copySummary() }
-                    if !isFavoriteMode {
-                        Button(l10n(.favorite, prefs: prefs)) { addToFavorites() }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button {
+                            copySummary()
+                        } label: {
+                            Label("汇总", systemImage: "doc.on.doc")
+                        }
+                        if !isFavoriteMode {
+                            Button {
+                                addToFavorites()
+                            } label: {
+                                Label(l10n(.favorite, prefs: prefs), systemImage: "heart")
+                            }
+                        }
+                        Button {
+                            saveGridImage()
+                        } label: {
+                            Label(l10n(.saveToAlbum, prefs: prefs), systemImage: "square.and.arrow.down")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .symbolRenderingMode(.hierarchical)
                     }
-                    Button(l10n(.saveToAlbum, prefs: prefs)) { saveGridImage() }
+                    .accessibilityLabel(prefs.usesChineseUI ? "更多操作" : "More actions")
                 }
             }
         }
@@ -261,6 +279,7 @@ struct ResultView: View {
                 from: result,
                 paletteId: paletteId,
                 paletteName: paletteName,
+                languageMode: prefs.languageMode,
                 name: nil
             )
             BeadHaptics.success()
