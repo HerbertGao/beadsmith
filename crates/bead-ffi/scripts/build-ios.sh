@@ -27,6 +27,8 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 rustup target add "${TARGETS[@]}"
 
 TC="$(rustup show active-toolchain | cut -d' ' -f1)"
+# llvm-nm from this toolchain reads Rust object files (Xcode nm cannot).
+rustup component add llvm-tools --toolchain "$TC"
 SYSROOT="$(rustup run "$TC" rustc --print sysroot)"
 
 cd "$REPO_ROOT"
@@ -35,3 +37,9 @@ for t in "${TARGETS[@]}"; do
     cargo build -p bead-ffi --release --target "$t"
   echo "built: $REPO_ROOT/target/$t/release/libbead_ffi.a"
 done
+
+DEVICE_LIB="$REPO_ROOT/target/aarch64-apple-ios/release/libbead_ffi.a"
+EXPORTED="$REPO_ROOT/apps/mobile/ios/Flutter/bead_ffi_exported_symbols.txt"
+if [ -f "$DEVICE_LIB" ]; then
+  "$SCRIPT_DIR/generate-ios-exported-symbols.sh" "$DEVICE_LIB" "$EXPORTED"
+fi

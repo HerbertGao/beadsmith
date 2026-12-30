@@ -13,6 +13,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  ios-ffi-release-symbols:
+    name: ios release Runner FFI symbols
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: crates/bead-ffi/scripts/build-ios.sh aarch64-apple-ios
+      - uses: subosito/flutter-action@44ac965b96f18d999802d4b807e3256d5a3f9fa1 # v2.16.0
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+        working-directory: apps/mobile
+      - run: flutter build ios --release --no-codesign
+        working-directory: apps/mobile
+      - run: |
+          crates/bead-ffi/scripts/verify-ios-runner-symbols.sh \
+            apps/mobile/build/ios/iphoneos/Runner.app/Runner
+
   mobile:
     name: analyze + test
     runs-on: ubuntu-latest

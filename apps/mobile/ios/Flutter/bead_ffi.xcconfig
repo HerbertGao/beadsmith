@@ -2,8 +2,10 @@
 //
 // The FFI symbols are reached ONLY at runtime via ExternalLibrary.process()
 // (lib/infrastructure/bead_ffi_loader.dart), so the linker has no compile-time
-// reference and would dead-strip them — `process()` would then fail at runtime.
-// `-force_load` keeps the whole archive so every symbol survives.
+// reference. `-force_load` pulls every .o out of libbead_ffi.a, but Release
+// still runs `-dead_strip` and STRIP_STYLE=all unless overridden below — then
+// globals such as `_frb_get_rust_content_hash` vanish from the Runner image and
+// `dlsym(RTLD_DEFAULT, …)` fails on TestFlight. See Flutter FFI stripping guide.
 //
 // SDK/arch-conditional: a simulator build (arm64 on Apple Silicon) MUST link the
 // *-sim triple, a device build the iphoneos triple — linking the wrong arch is a
@@ -14,3 +16,9 @@
 OTHER_LDFLAGS[sdk=iphonesimulator*][arch=arm64] = $(inherited) -force_load $(SRCROOT)/../../../target/aarch64-apple-ios-sim/release/libbead_ffi.a
 OTHER_LDFLAGS[sdk=iphonesimulator*][arch=x86_64] = $(inherited) -force_load $(SRCROOT)/../../../target/x86_64-apple-ios/release/libbead_ffi.a
 OTHER_LDFLAGS[sdk=iphoneos*] = $(inherited) -force_load $(SRCROOT)/../../../target/aarch64-apple-ios/release/libbead_ffi.a
+
+// Release/Profile: keep Rust FFI globals for runtime lookup (Android unaffected).
+DEAD_CODE_STRIPPING[config=Release] = NO
+DEAD_CODE_STRIPPING[config=Profile] = NO
+STRIP_STYLE[config=Release] = non-global
+STRIP_STYLE[config=Profile] = non-global
