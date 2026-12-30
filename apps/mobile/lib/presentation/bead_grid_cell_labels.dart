@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/painting.dart';
 
@@ -12,9 +11,9 @@ const double kMinCellCodeFontSize = 6;
 /// Picks black or white text for contrast on [background].
 Color contrastingLabelOn(Color background) {
   // Relative luminance (sRGB), coarse threshold tuned for bead swatches.
-  final r = background.red / 255.0;
-  final g = background.green / 255.0;
-  final b = background.blue / 255.0;
+  final r = background.r;
+  final g = background.g;
+  final b = background.b;
   final lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   return lum > 0.52 ? const Color(0xFF101010) : const Color(0xFFF8F8F8);
 }
