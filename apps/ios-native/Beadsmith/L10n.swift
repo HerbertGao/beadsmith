@@ -83,6 +83,15 @@ enum L10n {
         return zh ? "pattern.json 编码无效" : "Invalid pattern.json encoding"
     }
 
+    nonisolated static func generatorModeCaption(_ kind: GeneratorKind, languageMode: AppLanguageMode) -> String {
+        switch kind {
+        case .staged:
+            return t(.modeStagedCaption, languageMode: languageMode)
+        case .gerstner:
+            return t(.modeGerstnerCaption, languageMode: languageMode)
+        }
+    }
+
     enum Key {
         case tabCreate
         case tabFavorites
@@ -147,6 +156,8 @@ enum L10n {
         case modeSectionTitle
         case modePickerAccessibility
         case modeStaged
+        case modeStagedCaption
+        case modeGerstnerCaption
         case optionsSectionTitle
         case limitColors
         case maxColors
@@ -241,6 +252,10 @@ enum L10n {
             case .modeSectionTitle: return "生成模式"
             case .modePickerAccessibility: return "模式"
             case .modeStaged: return "常规"
+            case .modeStagedCaption:
+                return "裁剪 → 缩放 → 逐格匹配色卡（分阶段，默认）。适合扁平与插画；目标珠数可大于裁剪图。"
+            case .modeGerstnerCaption:
+                return "裁剪后以超像素分到珠格，再 Oklab 贴合色卡。更保照片细节；裁剪图宽高须 ≥ 目标珠数（不可放大）。"
             case .optionsSectionTitle: return "选项"
             case .limitColors: return "限制颜色数"
             case .maxColors: return "最大颜色数"
@@ -337,6 +352,10 @@ enum L10n {
             case .modeSectionTitle: return "Generation mode"
             case .modePickerAccessibility: return "Mode"
             case .modeStaged: return "Standard"
+            case .modeStagedCaption:
+                return "Staged path (default): resize the crop to the bead grid, then palette-match each cell. Best for flat art; the target grid can be larger than the crop."
+            case .modeGerstnerCaption:
+                return "Gerstner: deterministic superpixels partition the photo into the grid, then Oklab palette snap. Keeps more photo detail; cropped size must be ≥ the target grid (no upscaling)."
             case .optionsSectionTitle: return "Options"
             case .limitColors: return "Limit colors"
             case .maxColors: return "Max colors"

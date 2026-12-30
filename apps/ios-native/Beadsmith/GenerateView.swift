@@ -158,6 +158,12 @@ struct GenerateView: View {
             }
             .pickerStyle(.segmented)
             .onChange(of: app.settings.generator) { _, _ in app.persistSettings() }
+
+            Text(L10n.generatorModeCaption(app.settings.generator, languageMode: prefs.languageMode))
+                .font(.caption)
+                .foregroundStyle(BeadColors.textSecondary)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .beadCard()
     }
