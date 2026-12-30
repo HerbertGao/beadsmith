@@ -1,7 +1,7 @@
 # tests/golden/
 
 Committed byte golden masters that freeze the current default engine's output
-(`Triangle` resize + `OklabMatcher`; milestone M7). They turn determinism (CLAUDE.md rule 2) from a documented promise into an
+(`Triangle` resize + `OklabMatcher`; milestone M7). They turn determinism (AGENTS.md rule 2) from a documented promise into an
 executable CI gate: an intentional algorithm change — or a dependency bump that
 changes output bytes — fails loudly here instead of drifting silently.
 

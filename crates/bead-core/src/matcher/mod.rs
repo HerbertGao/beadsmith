@@ -103,7 +103,7 @@ impl ColorMatcher for RgbMatcher {
 
             // Strict `<` only: equal distances do NOT update, so the lowest
             // index wins on a tie (and on duplicate-RGB exact hits). This is a
-            // determinism gate (CLAUDE rule 2 / design D3.3).
+            // determinism gate (AGENTS.md rule 2 / design D3.3).
             if d < best_d {
                 best_d = d;
                 best_i = i;

@@ -4,7 +4,7 @@
 //! small same-color regions into their majority neighbor color.
 //!
 //! `despeckle` is a **library/reuse primitive, not a generation entry point**
-//! (CLAUDE rule 4): `pipeline::generate_pattern` may call it as an optional
+//! (AGENTS.md rule 4): `pipeline::generate_pattern` may call it as an optional
 //! post-reduction stage, but it never re-does orchestration. Unlike
 //! [`crate::quantizer::BeadReducer`] (which reduces the *color count* and needs
 //! a palette + perceptual space), despeckle is a **spatial** operation — it

@@ -1,7 +1,7 @@
 //! Per-color statistics derived from a [`BeadPattern`]. Pure integer counting —
 //! no `f32`, no `HashMap`/`HashSet`, no `rayon`. Counts iterate `BeadPattern.cells`
 //! (palette indices); raw `PixelGrid` RGB and rendered images are never touched
-//! (CLAUDE rule 3 / design D1).
+//! (AGENTS.md rule 3 / design D1).
 //!
 //! Three total primitives (design D7 — no `Result`, no new `BeadError` variant):
 //! [`count_colors`], [`total_beads`], [`generate_summary`]. They are library /

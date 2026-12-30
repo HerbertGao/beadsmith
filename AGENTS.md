@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 Guidance for working in this repository.
 
@@ -6,7 +6,7 @@ Guidance for working in this repository.
 
 Beadsmith — a local-first pixel bead pattern generator. A reusable Rust engine
 (`bead-core`) turns images into bead-art patterns; thin frontends (CLI now,
-Flutter mobile later) wrap it. Everything runs on-device; no backend.
+Flutter mobile) wrap it. Everything runs on-device; no backend.
 
 Read `INIT.md` (product), `ARCHITECTURE.md` (internals), and `ROADMAP.md`
 (milestones M0–M9) before non-trivial work. We are currently at **M9**.
@@ -16,11 +16,12 @@ Read `INIT.md` (product), `ARCHITECTURE.md` (internals), and `ROADMAP.md`
 ```text
 crates/bead-core/   engine: all image/palette/pattern logic (library)
 crates/bead-cli/    CLI wrapper over bead-core (no algorithms)
-crates/bead-ffi/    Flutter bridge — created at M8, not before
+crates/bead-ffi/    Flutter bridge
+apps/mobile/        Flutter shell
+palettes/           bundled palette JSON
+samples/            sample inputs
+tests/golden/       cross-platform golden fixtures
 ```
-
-Other dirs (`palettes/`, `samples/`, `tests/golden/`, `apps/mobile/`) are
-created when a milestone first needs them, not up front.
 
 ## Hard rules (from ARCHITECTURE.md + ROADMAP.md)
 
@@ -48,12 +49,13 @@ cargo test          # unit + golden tests live in-crate / under tests/golden
 cargo run -p bead-cli -- --help
 ```
 
+Mobile (from `apps/mobile/`): `flutter test` after toolchain setup; see
+`apps/mobile/README.md`.
+
 ## Conventions
-- OpenSpec 命令语言按当前项目的 `openspec/config.yaml` 决定：若该配置偏英文（English），使用原版 `openspec`；否则使用 `openspec-cn` 并用中文编写提案/规格。
 
 - Errors: `thiserror` in core, expose `Result<T, BeadError>`. `anyhow` in the
   CLI only.
 - Future algorithms slot in behind traits (`BeadReducer`, `ColorMatcher`,
   `Renderer`) without touching the pipeline.
 - Performance: single-threaded through Phase 1; `rayon` arrives in Phase 2.
-- Spec-driven changes go through OpenSpec (`openspec/`).

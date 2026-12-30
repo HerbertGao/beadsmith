@@ -1,5 +1,5 @@
 //! The single **generation/orchestration** entry point for external callers
-//! (CLI, FFI) — CLAUDE rule 4. [`generate_pattern`] faithfully chains the
+//! (CLI, FFI) — AGENTS.md rule 4. [`generate_pattern`] faithfully chains the
 //! existing primitives (`image_to_grid` → matcher → statistics → renderer)
 //! into one call; it introduces **no new algorithm**. The supporting helpers
 //! ([`pattern_json`], and the crate's `load_palette`) stay public so frontends
@@ -10,7 +10,7 @@
 //! M4-D4 hazard where stats and pixels could be derived from different
 //! palettes.
 //!
-//! `bead-core` has **no filesystem** (CLAUDE rule 1): the caller reads the
+//! `bead-core` has **no filesystem** (AGENTS.md rule 1): the caller reads the
 //! image bytes and the `&Palette` and passes them in; this module returns
 //! in-memory data (pattern, stats, summary, PNG bytes) and a serialized JSON
 //! `String`. Persisting any of it is the frontend's job.

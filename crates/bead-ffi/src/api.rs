@@ -2,7 +2,7 @@
 //! cross into Dart — plain bead-ffi DTOs for the response (`BeadPattern` /
 //! `ColorStat`), and one FRB mirror for the `GeneratorKind` argument.
 //!
-//! Zero business logic (CLAUDE rule 4): the bridge calls only `load_palette`,
+//! Zero business logic (AGENTS.md rule 4): the bridge calls only `load_palette`,
 //! `generate_pattern`, and `pattern_json` — never an internal pipeline stage,
 //! and never re-assembles the image→match→stats→render flow. The boundary is
 //! `width` / `height` **plus** the three optional engine options `max_colors` /
@@ -32,7 +32,7 @@ pub use bead_core::GeneratorKind;
 // NOT `#[frb(mirror)]` of the bead-core types: a mirror type in the RESPONSE
 // routes `generate` through an FRB SSE codec path that panics on iOS (see the
 // module note + the per-DTO docs below). `generate_inner` copies the bead-core
-// fields into them 1:1; `bead-core` stays unchanged (CLAUDE rule 1). Only
+// fields into them 1:1; `bead-core` stays unchanged (AGENTS.md rule 1). Only
 // `GeneratorKind` below stays an `#[frb(mirror)]` — it crosses solely as an
 // ARGUMENT, which the iOS panic does not affect (verified by bisection).
 
@@ -145,7 +145,7 @@ pub fn generate(
 /// Split out so the in-crate `#[test]`s can assert the precise `BeadError`
 /// variant for each bad input (tasks 3.3 layer ①), while the exported `generate`
 /// flattens it to the `Display` string (layer ②). Calls only the three existing
-/// public bead-core entry points — no re-orchestration (CLAUDE rule 4).
+/// public bead-core entry points — no re-orchestration (AGENTS.md rule 4).
 fn generate_inner(
     image_bytes: &[u8],
     palette_json: &str,

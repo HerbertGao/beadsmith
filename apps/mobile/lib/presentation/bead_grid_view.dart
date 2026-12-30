@@ -30,7 +30,7 @@ import 'bead_grid_layout.dart';
 ///
 /// **Data source is the structured `cells` array, NOT the `previewPng`
 /// bitmap** — keeps the "never derive info from the rendered image" hard
-/// rule (CLAUDE.md rule 3), and gives exact hit-testing at any zoom level.
+/// rule (AGENTS.md rule 3), and gives exact hit-testing at any zoom level.
 /// A tap in the tick margin or a border ring is a no-op (no bead to report).
 ///
 /// `highlightedIndex`, when set, strokes a ring around every content cell
