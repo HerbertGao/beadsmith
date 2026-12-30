@@ -2,14 +2,14 @@
 //! `render_preview` (the finished bead-art look, no coordinates) and a
 //! `render_grid` (row/column numbers + grid lines for laying out beads). Pure
 //! data in, PNG bytes out — **no filesystem, no UI, no platform assumptions**
-//! (CLAUDE rule 1); the caller persists or transmits the returned bytes as it
+//! (AGENTS.md rule 1); the caller persists or transmits the returned bytes as it
 //! sees fit (these are the M5 `preview.png` / `grid.png` outputs).
 //!
 //! Color is derived **only** from `BeadPattern.cells` (palette indices): each
 //! cell `idx = cells[y * width + x]` looks up `palette.colors[idx].rgb`. The
 //! renderer **never** reads `PixelGrid`'s raw RGB, **never** reconstructs data
 //! from a rendered image, and **never** stores anything back onto the pattern
-//! (CLAUDE rule 3 / color-matching forward constraint). `BeadPattern` is the
+//! (AGENTS.md rule 3 / color-matching forward constraint). `BeadPattern` is the
 //! source of truth.
 //!
 //! The local module is `renderer`, but the external `image` crate is referenced

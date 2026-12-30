@@ -1,7 +1,7 @@
 //! Engine data models. M2 introduces `PixelGrid`, the raw-RGB intermediate
 //! produced before color matching. M3 adds `BeadPattern { cells: Vec<u16> }`
 //! (row-major palette indices) and maps a `PixelGrid` into it; from then on
-//! `BeadPattern` is the source of truth (CLAUDE rule 3).
+//! `BeadPattern` is the source of truth (AGENTS.md rule 3).
 
 /// A fixed-size, row-major grid of raw RGB pixels — one cell per bead, before
 /// color matching. This is the M2 source of truth (pre-matching); it is a
@@ -26,7 +26,7 @@ pub struct PixelGrid {
     pub pixels: Vec<[u8; 3]>,
 }
 
-/// The color-matched pattern — the source of truth from M3 onward (CLAUDE
+/// The color-matched pattern — the source of truth from M3 onward (AGENTS.md
 /// rule 3 / design D1/D6). Preview (M5), statistics (M4), and exports all
 /// derive from it; nothing is reconstructed from a rendered image.
 ///

@@ -48,7 +48,7 @@ fn demo_png(w: u32, h: u32) -> Vec<u8> {
 
 /// Load `palettes/artkal_s.json`, embedded at compile time via `include_bytes!`
 /// so `bead-core` (incl. its bench harness) touches **no filesystem at runtime**
-/// (CLAUDE.md rule 1 / design D2: core is data-in/data-out, fs-free).
+/// (AGENTS.md rule 1 / design D2: core is data-in/data-out, fs-free).
 fn load_artkal_s() -> Palette {
     let bytes = include_bytes!("../../../palettes/artkal_s.json");
     load_palette(bytes).expect("artkal_s palette must parse")

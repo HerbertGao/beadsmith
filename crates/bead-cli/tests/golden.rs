@@ -6,7 +6,7 @@
 //! committed golden files under the repo-root `tests/golden/`. The CLI
 //! (`main.rs`) writes those same four byte blocks verbatim via `fs::write`
 //! (no transformation), so freezing the library output transitively covers the
-//! CLI contract (CLAUDE rule 5) without driving a subprocess.
+//! CLI contract (AGENTS.md rule 5) without driving a subprocess.
 //!
 //! Cross-platform posture (design D1): byte golden is asserted **only on the
 //! canonical platform (arm64 Linux; CI reference ubuntu-24.04-arm)** because the

@@ -15,7 +15,7 @@ import 'session_providers.dart';
 /// on confirm we orient the decoded bytes (rotate THEN flip — design 决策 2),
 /// crop the framed rect in ORIENTED-image space, re-encode PNG, and hand those
 /// bytes onward. No `RepaintBoundary.toImage` (fails on the iOS simulator); the
-/// engine still does its own crop_center + resize (design D5 / CLAUDE rule 4).
+/// engine still does its own crop_center + resize (design D5 / AGENTS.md rule 4).
 class CropPage extends ConsumerStatefulWidget {
   const CropPage({super.key});
 

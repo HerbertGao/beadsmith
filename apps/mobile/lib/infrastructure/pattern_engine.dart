@@ -16,7 +16,7 @@ typedef GenerateFn = Future<GenerateOutput> Function({
 
 /// Thin wrapper over the M8 bridge `generate`.
 ///
-/// CLAUDE rule 4: the shell holds NO resize / match / stats / render logic — it
+/// AGENTS.md rule 4: the shell holds NO resize / match / stats / render logic — it
 /// only forwards the (already-cropped) bytes + size + options to the single
 /// engine entry and returns the `GenerateOutput` verbatim.
 class PatternEngine {

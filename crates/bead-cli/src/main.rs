@@ -1,6 +1,6 @@
 //! Beadsmith CLI — turns images into bead patterns. Thin wrapper over
 //! `bead-core`; contains **no algorithms**. All filesystem/IO and `anyhow`
-//! context live here (CLAUDE rule 1); `bead-core` stays fs-free.
+//! context live here (AGENTS.md rule 1); `bead-core` stays fs-free.
 
 use std::fs;
 use std::path::{Path, PathBuf};
