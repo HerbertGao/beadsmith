@@ -1,5 +1,5 @@
 //! Beadsmith engine. Pure data in, pure data out — no UI, no filesystem,
-//! no platform assumptions. See ARCHITECTURE.md.
+//! no platform assumptions. See `docs/architecture.md`.
 
 use thiserror::Error;
 

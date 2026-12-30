@@ -41,8 +41,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Phase 1 target platforms (ROADMAP): macOS, Linux, Windows.
-        # ubuntu-24.04-arm is the M7 golden *canonical* byte platform (arm64
+        # CLI/engine target platforms: macOS, Linux, Windows.
+        # ubuntu-24.04-arm is the golden *canonical* byte platform (arm64
         # Linux); the others run the float-independent structural invariants.
         # NOTE: the arm leg is the ONLY runner that byte-asserts the golden — if
         # it ever stops scheduling (e.g. repo made private without arm runner

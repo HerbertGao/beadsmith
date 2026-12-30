@@ -1,6 +1,6 @@
 //! Image decoding, normalization, center-cropping, and resizing into a fixed
 //! `PixelGrid`. Pure data in (bytes, options), pure data out (grid) — no
-//! filesystem, no UI, no platform assumptions (see ARCHITECTURE.md).
+//! filesystem, no UI, no platform assumptions (see `docs/architecture.md`).
 //!
 //! The local module is named `image`, which collides with the external `image`
 //! crate. Every reference to the external crate therefore uses a leading `::`
