@@ -70,37 +70,31 @@ struct HomeView: View {
     }
 
     private var workflowStrip: some View {
-        HStack(spacing: 0) {
-            workflowStep("选图", icon: "photo")
-            workflowDivider
-            workflowStep("裁剪", icon: "crop")
-            workflowDivider
-            workflowStep("出图纸", icon: "square.grid.3x3.fill")
+        HStack(spacing: 8) {
+            workflowStep(number: "01", title: "选图")
+            workflowArrow
+            workflowStep(number: "02", title: "裁剪")
+            workflowArrow
+            workflowStep(number: "03", title: "出图纸")
         }
-        .padding(.vertical, 14)
-        .padding(.horizontal, 12)
-        .background(BeadColors.surface, in: Capsule(style: .continuous))
-        .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(BeadColors.border, lineWidth: 1)
-        }
+        .padding(.top, 4)
     }
 
-    private func workflowStep(_ title: String, icon: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: icon)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.accentColor)
+    private var workflowArrow: some View {
+        Image(systemName: "chevron.right")
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(BeadColors.textSecondary.opacity(0.45))
+    }
+
+    private func workflowStep(number: String, title: String) -> some View {
+        HStack(spacing: 5) {
+            Text(number)
+                .font(.caption2.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(BeadColors.textSecondary.opacity(0.65))
             Text(title)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(BeadColors.textPrimary)
+                .font(.subheadline)
+                .foregroundStyle(BeadColors.textSecondary)
         }
-        .frame(maxWidth: .infinity)
-    }
-
-    private var workflowDivider: some View {
-        Rectangle()
-            .fill(BeadColors.border)
-            .frame(width: 1, height: 18)
     }
 }

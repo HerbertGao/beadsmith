@@ -53,6 +53,8 @@ struct CropView: View {
                     }
                 }
                 .padding(.horizontal, 16)
+            } else if imageLoadFailed {
+                ContentUnavailableView("无法读取图片", systemImage: "exclamationmark.triangle", description: Text("请返回重新选择一张照片"))
             } else if app.pickedImageData != nil {
                 ProgressView("加载图片…")
                     .tint(Color.accentColor)
@@ -98,11 +100,13 @@ struct CropView: View {
         guard let data = app.pickedImageData else {
             previewImage = nil
             trackedImageData = nil
+            imageLoadFailed = false
             return
         }
         if trackedImageData != data {
             trackedImageData = data
             aspect = 1.0
+            imageLoadFailed = false
             resetFraming()
         }
         refreshPreviewImage()
@@ -121,8 +125,10 @@ struct CropView: View {
     private func refreshPreviewImage() {
         guard let data = app.pickedImageData, let raw = UIImage(data: data) else {
             previewImage = nil
+            imageLoadFailed = app.pickedImageData != nil
             return
         }
+        imageLoadFailed = false
         var img = raw.normalizedBitmap() ?? raw
         if quarterTurns != 0 {
             img = img.bitmapRotated(quarterTurns: quarterTurns) ?? img

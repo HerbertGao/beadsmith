@@ -191,8 +191,49 @@ struct GenerateView: View {
                         if let n = UInt32(v) { app.settings.despeckle = n; app.persistSettings() }
                     }
             }
+
+            Divider().overlay(BeadColors.border)
+
+            borderRingsRow
         }
         .beadCard()
+    }
+
+    private var borderRingsRow: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "square.dashed")
+                .foregroundStyle(Color.accentColor)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("拼板边框圈数")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(BeadColors.textPrimary)
+                Text("新图案默认空白边框层数，0–\(contractMaxBorderRings())")
+                    .font(.caption)
+                    .foregroundStyle(BeadColors.textSecondary)
+            }
+            Spacer(minLength: 8)
+            Stepper(value: Binding(
+                get: { Int(app.settings.borderRings) },
+                set: { newVal in
+                    app.settings.borderRings = UInt32(max(0, min(Int(contractMaxBorderRings()), newVal)))
+                    app.persistSettings()
+                    BeadHaptics.light()
+                }
+            ), in: 0...Int(contractMaxBorderRings())) {
+                Text("\(app.settings.borderRings)")
+                    .font(.title3.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(BeadColors.textPrimary)
+                    .frame(minWidth: 28)
+            }
+            .labelsHidden()
+        }
+        .padding(12)
+        .background(BeadColors.chipIdle, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(BeadColors.border, lineWidth: 1)
+        }
     }
 
     private var generateBar: some View {
