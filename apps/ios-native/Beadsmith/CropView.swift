@@ -13,6 +13,7 @@ struct CropView: View {
     @State private var errorMessage: String?
     @State private var previewImage: UIImage?
     @State private var trackedImageData: Data?
+    @State private var imageLoadFailed = false
 
     private let aspectOptions: [(String, Double)] = [
         ("1:1", 1),

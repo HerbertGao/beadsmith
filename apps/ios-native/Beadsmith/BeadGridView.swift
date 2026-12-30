@@ -97,11 +97,11 @@ struct BeadGridView: View {
         gridW: Int,
         gridH: Int
     ) -> String? {
+        // `.local` taps are already in the transformed view’s space; only undo scale (center anchor).
         let center = CGPoint(x: contentW / 2, y: contentH / 2)
-        var p = CGPoint(x: location.x - offset.width, y: location.y - offset.height)
-        p = CGPoint(
-            x: center.x + (p.x - center.x) / scale,
-            y: center.y + (p.y - center.y) / scale
+        let p = CGPoint(
+            x: center.x + (location.x - center.x) / scale,
+            y: center.y + (location.y - center.y) / scale
         )
         let col = Int(p.x / cell)
         let row = Int(p.y / cell)
