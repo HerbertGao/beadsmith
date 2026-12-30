@@ -7,22 +7,26 @@ short form, see [AGENTS.md](../AGENTS.md). For build and test commands, see
 ## High level
 
 ```text
-┌─────────────┐
-│ Flutter App │
-└──────┬──────┘
-       │
-       ▼
-┌─────────────┐
-│  bead-ffi   │
-└──────┬──────┘
-       │
-       ▼
-┌─────────────┐
-│  bead-core  │
-└─────────────┘
+┌──────────────────┐     ┌──────────────────┐
+│ Flutter App      │     │ SwiftUI iOS App  │
+│ (apps/mobile)    │     │ (apps/ios-native)│
+└────────┬─────────┘     └────────┬─────────┘
+         │                        │
+         ▼                        ▼
+┌─────────────┐           ┌─────────────┐
+│  bead-ffi   │           │ bead-uniffi │
+│    (FRB)    │           │  (UniFFI)   │
+└──────┬──────┘           └──────┬──────┘
+       │                        │
+       └────────────┬───────────┘
+                    ▼
+             ┌─────────────┐
+             │  bead-core  │
+             └─────────────┘
 ```
 
-The CLI calls `bead-core` directly. The mobile app calls it through `bead-ffi`.
+The CLI calls `bead-core` directly. Mobile shells call it through `bead-ffi`
+(Flutter) or `bead-uniffi` (native iOS; Android Compose later).
 
 ## Repository layout
 
@@ -30,7 +34,9 @@ The CLI calls `bead-core` directly. The mobile app calls it through `bead-ffi`.
 crates/bead-core/   Engine (no UI, no filesystem I/O)
 crates/bead-cli/    CLI wrapper
 crates/bead-ffi/    Flutter bridge (flutter_rust_bridge)
+crates/bead-uniffi/ Native mobile bridge (UniFFI; shared contract)
 apps/mobile/        Flutter shell (拼豆匠)
+apps/ios-native/    SwiftUI iOS shell (拼豆匠)
 palettes/           Bundled palette JSON
 samples/            Sample inputs
 tests/golden/       Golden fixtures
@@ -147,6 +153,14 @@ Argument parsing, file I/O, and calling `bead-core`. No algorithms.
 Thin bridge: Dart types ↔ Rust, single `generate_pattern` call path, no
 business logic. DTOs for pattern and stats live in the FFI crate so `bead-core`
 stays unchanged.
+
+## bead-uniffi
+
+Thin bridge for native mobile: Swift / Kotlin bindings via UniFFI. Holds the
+**shared mobile contract** (grid bounds, preset math, palette registry metadata,
+`GenerateSettings` defaults, validation) so iOS and future Android stay aligned.
+Generation still calls only `load_palette`, `generate_pattern`, and
+`pattern_json`.
 
 Native libraries are built via `apps/mobile` scripts (`build-ios.sh`,
 `build-android.sh`; see [apps/mobile/README.md](../apps/mobile/README.md)).

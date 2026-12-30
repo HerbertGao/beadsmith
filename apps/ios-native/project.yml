@@ -1,0 +1,55 @@
+name: Beadsmith
+options:
+  bundleIdPrefix: com.beadsmith
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+
+targets:
+  Beadsmith:
+    type: application
+    platform: iOS
+    sources:
+      - path: Beadsmith
+      - path: Generated
+        buildPhase: sources
+      - path: Generated/bead_uniffiFFI.h
+        buildPhase: headers
+        headerVisibility: public
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.beadsmith.beadsmith
+        PRODUCT_NAME: 拼豆匠
+        INFOPLIST_FILE: Beadsmith/Info.plist
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "2"
+        SWIFT_OBJC_BRIDGING_HEADER: Beadsmith/Beadsmith-Bridging-Header.h
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/Generated
+        OTHER_LDFLAGS:
+          - -force_load
+          - $(SRCROOT)/RustLibs/libbead_uniffi.a
+          - -lc++
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+      configs:
+        debug:
+          OTHER_SWIFT_FLAGS:
+            - -Xcc
+            - -fmodule-map-file=$(SRCROOT)/Generated/bead_uniffiFFI.modulemap
+        release:
+          OTHER_SWIFT_FLAGS:
+            - -Xcc
+            - -fmodule-map-file=$(SRCROOT)/Generated/bead_uniffiFFI.modulemap
+    preBuildScripts:
+      - name: Build Rust (bead-uniffi)
+        path: scripts/xcode-build-rust.sh
+        basedOnDependencyAnalysis: false
+      - name: Copy palettes
+        path: scripts/copy-palettes.sh
+        basedOnDependencyAnalysis: false
+    scheme:
+      testTargets: []

@@ -1,0 +1,4 @@
+Beadsmith.xcodeproj/
+RustLibs/libbead_uniffi.a
+RustLibs/active_target.txt
+DerivedData/

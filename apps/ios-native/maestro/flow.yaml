@@ -1,0 +1,24 @@
+# Maestro 冒烟：选图 → 裁剪 → 生成 → 结果（需模拟器内预置相册样图或使用 launch arguments 注入）
+# 安装: curl -Ls "https://get.maestro.mobile.dev" | bash
+# 运行: cd apps/ios-native && maestro test maestro/flow.yaml
+appId: com.beadsmith.beadsmith
+---
+- launchApp
+- assertVisible: "拼豆匠"
+- assertVisible: "从相册选择"
+# 以下步骤依赖环境与相册权限，在 CI 中可替换为 mock / 深链
+- tapOn: "从相册选择"
+- optional:
+    - tapOn:
+        text: ".*Photo.*"
+        optional: true
+- extendedWaitUntil:
+    visible: "裁剪"
+    timeout: 15000
+- tapOn: "完成"
+- assertVisible: "参数"
+- tapOn: "生成图案"
+- extendedWaitUntil:
+    visible: "结果"
+    timeout: 60000
+- assertVisible: "保存"
