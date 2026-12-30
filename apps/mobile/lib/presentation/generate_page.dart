@@ -114,8 +114,10 @@ class _GeneratePageState extends ConsumerState<GeneratePage> {
   }
 
   void _applyPreset(int w, int h) {
-    _width.text = '$w';
-    _height.text = '$h';
+    setState(() {
+      _width.text = '$w';
+      _height.text = '$h';
+    });
     // A preset tap is a deliberate width choice → persist it (design D5). Height
     // stays derived/transient. (Presets bake in ≤1000 widths, so no rebase.)
     ref.read(generateSettingsProvider.notifier).setWidth(w);
@@ -165,8 +167,10 @@ class _GeneratePageState extends ConsumerState<GeneratePage> {
     final w = int.tryParse(v.trim());
     if (w == null) return;
     final (wi, hi) = lockedGridPair(w, _aspect, valueIsWidth: true);
-    _height.text = '$hi';
-    if (wi != w) _width.text = '$wi'; // infeasible at this aspect+cap → rebased
+    setState(() {
+      _height.text = '$hi';
+      if (wi != w) _width.text = '$wi'; // infeasible at this aspect+cap → rebased
+    });
     // User explicitly edited the width field → persist the LANDED legal width
     // (post aspect-lock / overflow rebase), per design D5's write-back rule.
     ref.read(generateSettingsProvider.notifier).setWidth(wi);
@@ -176,8 +180,10 @@ class _GeneratePageState extends ConsumerState<GeneratePage> {
     final h = int.tryParse(v.trim());
     if (h == null) return;
     final (wi, hi) = lockedGridPair(h, _aspect, valueIsWidth: false);
-    _width.text = '$wi';
-    if (hi != h) _height.text = '$hi'; // infeasible at this aspect+cap → rebased
+    setState(() {
+      _width.text = '$wi';
+      if (hi != h) _height.text = '$hi'; // infeasible at this aspect+cap → rebased
+    });
   }
 
   Future<void> _generate() async {

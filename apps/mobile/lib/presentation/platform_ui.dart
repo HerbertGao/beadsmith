@@ -73,7 +73,8 @@ Future<T?> showBeadModalBottomSheet<T>({
       context: context,
       builder: (ctx) => ClipRRect(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
-        child: ColoredBox(
+        // ListTile and other Material ink widgets need a Material ancestor.
+        child: Material(
           color: scheme.surface,
           child: builder(ctx),
         ),
