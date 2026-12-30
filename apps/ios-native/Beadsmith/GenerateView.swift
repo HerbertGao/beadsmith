@@ -212,6 +212,11 @@ struct GenerateView: View {
                     .foregroundStyle(BeadColors.textSecondary)
             }
             Spacer(minLength: 8)
+            Text("\(app.settings.borderRings)")
+                .font(.title3.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(BeadColors.textPrimary)
+                .frame(minWidth: 28, alignment: .trailing)
             Stepper(value: Binding(
                 get: { Int(app.settings.borderRings) },
                 set: { newVal in
@@ -220,11 +225,7 @@ struct GenerateView: View {
                     BeadHaptics.light()
                 }
             ), in: 0...Int(contractMaxBorderRings())) {
-                Text("\(app.settings.borderRings)")
-                    .font(.title3.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(BeadColors.textPrimary)
-                    .frame(minWidth: 28)
+                EmptyView()
             }
             .labelsHidden()
         }
