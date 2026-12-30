@@ -8,6 +8,7 @@ import 'package:image/image.dart' as img;
 
 import '../l10n/app_localizations.dart';
 import 'crop_frame.dart';
+import 'platform_ui.dart';
 import 'crop_geometry.dart';
 import 'session_providers.dart';
 
@@ -103,7 +104,7 @@ class _CropPageState extends ConsumerState<CropPage> {
     final ready = bytes != null && _srcSize != null && _error == null;
     final l10n = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(
+      appBar: BeadAppBar(
         title: Text(l10n.cropTitle),
         actions: [
           IconButton(

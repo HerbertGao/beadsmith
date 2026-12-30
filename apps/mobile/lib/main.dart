@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -55,6 +56,18 @@ class BeadsmithApp extends StatelessWidget {
       darkTheme: darkTheme,
       themeMode: ThemeMode.system,
       routerConfig: appRouter,
+      builder: (context, child) {
+        final scheme = Theme.of(context).colorScheme;
+        return CupertinoTheme(
+          data: CupertinoThemeData(
+            brightness: Theme.of(context).brightness,
+            primaryColor: scheme.primary,
+            barBackgroundColor: scheme.surface.withValues(alpha: 0.92),
+            scaffoldBackgroundColor: scheme.surface,
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
     );
   }
 }

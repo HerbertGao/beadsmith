@@ -9,6 +9,7 @@ import '../infrastructure/bead_bridge.dart' show GeneratorKind;
 import '../infrastructure/palette_registry.dart';
 import '../l10n/app_localizations.dart';
 import 'platform_segment.dart';
+import 'platform_ui.dart';
 import 'session_providers.dart';
 
 /// Fit a width×height pair to `aspect` (= width/height) with both sides in
@@ -357,9 +358,8 @@ class _GeneratePageState extends ConsumerState<GeneratePage> {
   // Plain Material bottom sheet (design D2): Flutter has no adaptive bottom-sheet
   // constructor, and crop/result sheets already use this — two-end consistent.
   Future<void> _showPaletteSheet() {
-    return showModalBottomSheet<void>(
+    return showBeadModalBottomSheet<void>(
       context: context,
-      showDragHandle: true,
       builder: (sheetCtx) => SafeArea(
         child: Consumer(
           builder: (ctx, ref, _) {
@@ -372,12 +372,13 @@ class _GeneratePageState extends ConsumerState<GeneratePage> {
                 for (final e in paletteRegistry)
                   ListTile(
                     title: Text(e.brand),
+                    selected: e.id == selectedId,
                     // "N 色" lazily parsed; parse failure / not-yet-loaded → "—".
                     subtitle: Text(AppLocalizations.of(ctx)
                         .paletteColorCount('${counts.asData?.value[e.id] ?? '—'}')),
                     trailing: e.id == selectedId
                         ? Icon(Icons.check,
-                            color: Theme.of(ctx).colorScheme.primary)
+                            color: Theme.of(ctx).colorScheme.onPrimaryContainer)
                         : null,
                     onTap: () {
                       ref
@@ -398,8 +399,10 @@ class _GeneratePageState extends ConsumerState<GeneratePage> {
   Widget build(BuildContext context) {
     final settings = ref.watch(generateSettingsProvider);
     final l10n = AppLocalizations.of(context);
+    final currentW = int.tryParse(_width.text.trim());
+    final currentH = int.tryParse(_height.text.trim());
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.generateTitle)),
+      appBar: BeadAppBar(title: Text(l10n.generateTitle)),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -411,11 +414,13 @@ class _GeneratePageState extends ConsumerState<GeneratePage> {
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
+              runSpacing: 8,
               children: [
                 for (final (w, h) in _presets)
-                  ActionChip(
+                  ChoiceChip(
                     label: Text('$w×$h'),
-                    onPressed: () => _applyPreset(w, h),
+                    selected: currentW == w && currentH == h,
+                    onSelected: (_) => _applyPreset(w, h),
                   ),
               ],
             ),

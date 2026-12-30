@@ -18,18 +18,32 @@ Widget platformSegment<T extends Object>({
   required ValueChanged<T> onChanged,
 }) {
   final scheme = Theme.of(context).colorScheme;
+  final isDark = scheme.brightness == Brightness.dark;
   if (Theme.of(context).platform == TargetPlatform.iOS) {
+    // Unselected track vs sliding thumb must diverge strongly in dark mode
+    // (previously both sat near page background).
+    final track = isDark
+        ? scheme.surfaceContainerHigh
+        : scheme.primary.withValues(alpha: 0.12);
+    final thumb =
+        isDark ? scheme.primaryContainer : scheme.surfaceContainerHighest;
     return CupertinoSlidingSegmentedControl<T>(
       groupValue: value,
-      // pegboard tokens: brand-tinted track, card-colored sliding thumb, ink
-      // labels — legible in both light and dark, no hardcoded colors.
-      backgroundColor: scheme.primary.withValues(alpha: 0.12),
-      thumbColor: scheme.surfaceContainerHighest,
+      backgroundColor: track,
+      thumbColor: thumb,
       children: {
         for (final (v, label) in options)
           v: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Text(label, style: TextStyle(color: scheme.onSurface)),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: v == value
+                    ? scheme.onPrimaryContainer
+                    : scheme.onSurface,
+                fontWeight: v == value ? FontWeight.w600 : FontWeight.w400,
+              ),
+            ),
           ),
       },
       onValueChanged: (v) => onChanged(v ?? value),

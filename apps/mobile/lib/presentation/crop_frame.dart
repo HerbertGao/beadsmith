@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import 'crop_geometry.dart';
 import 'platform_segment.dart';
+import 'platform_ui.dart';
 
 /// The pan/zoom/rotate/flip framing state, expressed exactly in the geometry
 /// model group A consumes: `zoom` is RELATIVE to cover (>=1), pan is normalized
@@ -164,7 +165,7 @@ class _CropFrameState extends State<CropFrame> {
 
   Future<void> _pickAspect() async {
     var landscape = false;
-    final chosen = await showModalBottomSheet<double>(
+    final chosen = await showBeadModalBottomSheet<double>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) {
@@ -305,27 +306,26 @@ class _CropFrameState extends State<CropFrame> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            _tool(Icons.aspect_ratio, l10n.cropToolAspect, _pickAspect),
-            _tool(Icons.rotate_90_degrees_cw, l10n.cropToolRotate, _rotate),
-            _tool(Icons.flip, l10n.cropToolFlip, _flip),
-            _tool(Icons.restart_alt, l10n.cropToolReset, _reset),
+            BeadToolbarAction(
+                icon: Icons.aspect_ratio,
+                label: l10n.cropToolAspect,
+                onPressed: _pickAspect),
+            BeadToolbarAction(
+                icon: Icons.rotate_90_degrees_cw,
+                label: l10n.cropToolRotate,
+                onPressed: _rotate),
+            BeadToolbarAction(
+                icon: Icons.flip, label: l10n.cropToolFlip, onPressed: _flip),
+            BeadToolbarAction(
+                icon: Icons.restart_alt,
+                label: l10n.cropToolReset,
+                onPressed: _reset),
           ],
         ),
       ),
     );
   }
 
-  Widget _tool(IconData icon, String label, VoidCallback onTap) {
-    final scheme = Theme.of(context).colorScheme;
-    return TextButton(
-      onPressed: onTap,
-      style: TextButton.styleFrom(foregroundColor: scheme.primary),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [Icon(icon), Text(label, style: const TextStyle(fontSize: 12))],
-      ),
-    );
-  }
 }
 
 /// Dims everything outside [frame], then draws the rule-of-thirds grid and

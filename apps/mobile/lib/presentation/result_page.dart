@@ -14,6 +14,7 @@ import '../l10n/app_localizations.dart';
 import 'bead_grid_layout.dart';
 import 'bead_grid_save.dart' show renderPatternPng;
 import 'bead_grid_view.dart';
+import 'platform_ui.dart';
 import 'session_providers.dart';
 import 'theme.dart';
 
@@ -65,7 +66,7 @@ class ResultPage extends ConsumerWidget {
     if (result == null) {
       final l10n = AppLocalizations.of(context);
       return Scaffold(
-        appBar: AppBar(title: Text(l10n.resultTitle)),
+        appBar: BeadAppBar(title: Text(l10n.resultTitle)),
         body: Center(child: Text(l10n.resultNoResult)),
       );
     }
@@ -94,8 +95,9 @@ class _ResultAppBar extends ConsumerWidget implements PreferredSizeWidget {
     final l10n = AppLocalizations.of(context);
     final output = result.output;
     final k = ref.watch(resultBorderRingsProvider(result));
-    return AppBar(
+    return BeadAppBar(
       title: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           // 48×48 hit target (a11y minimum) around a 30×30 visual thumbnail.
           InkWell(
@@ -200,9 +202,8 @@ class _ResultBodyState extends ConsumerState<_ResultBody> {
     final color = widget.palette[paletteIndex];
     final count = _countFor(paletteIndex);
     final isHighlighted = _highlightedIndex == paletteIndex;
-    showModalBottomSheet<void>(
+    showBeadModalBottomSheet<void>(
       context: context,
-      showDragHandle: true,
       builder: (sheetCtx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -684,19 +685,12 @@ class _LegendTile extends StatelessWidget {
 }
 
 void _showPreview(BuildContext context, Uint8List png) {
-  showDialog<void>(
-    context: context,
-    builder: (ctx) => Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(16),
-      child: GestureDetector(
-        onTap: () => Navigator.pop(ctx),
-        child: InteractiveViewer(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: Image.memory(png, gaplessPlayback: true),
-          ),
-        ),
+  showBeadImagePreview(
+    context,
+    InteractiveViewer(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Image.memory(png, gaplessPlayback: true),
       ),
     ),
   );

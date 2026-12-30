@@ -51,5 +51,16 @@ void main() {
     expect(darkTheme.colorScheme.surface, BeadTokens.darkGround);
     expect(darkTheme.colorScheme.onSurface, BeadTokens.darkInk);
     expect(darkTheme.colorScheme.outline, BeadTokens.darkLine);
+    expect(
+        darkTheme.colorScheme.primaryContainer, BeadTokens.darkPrimaryContainer);
+    expect(lightTheme.colorScheme.primaryContainer,
+        BeadTokens.lightPrimaryContainer);
+  });
+
+  test('dark selection surfaces diverge from page background', () {
+    final dark = darkTheme.colorScheme;
+    expect(dark.primaryContainer, isNot(equals(dark.surface)));
+    expect(dark.primaryContainer, isNot(equals(dark.surfaceContainerHigh)));
+    expect(dark.surfaceContainerHigh, isNot(equals(dark.surface)));
   });
 }
