@@ -7,13 +7,8 @@
 //! (`::image::…`) or the `use ::image::{…}` imports below; a bare `image::…`
 //! path would resolve to this local module and fail to compile (see design D6).
 //!
-// ponytail: EXIF orientation is read-but-not-applied. `image 0.25`'s
-// `load_from_memory` / `DynamicImage::from_decoder` decode at the *stored*
-// orientation and do not call `apply_orientation`, so a JPEG with an EXIF
-// orientation tag decodes unrotated. M2 depends on this default and does not
-// introduce auto-rotation (see design D9). If this ever changes to
-// auto-rotate, the `exif_orientation_not_applied` test (group 3) must fail
-// loudly.
+// EXIF orientation: decode via `ImageDecoder::orientation` + apply to pixels
+// so downstream crop/resize see the upright image (see `exif_orientation_applied`).
 
 use ::image::imageops::FilterType;
 use ::image::RgbImage;
@@ -50,7 +45,19 @@ impl Default for ResizeOptions {
 /// 8-bit, and palette PNGs are expanded to RGB (design D4). Corrupt, truncated,
 /// or not-compiled-in formats return [`BeadError::ImageDecode`] via `#[from]`.
 pub fn decode_image(bytes: &[u8]) -> Result<RgbImage, BeadError> {
-    Ok(::image::load_from_memory(bytes)?.to_rgb8())
+    use ::image::metadata::Orientation;
+    use ::image::ImageDecoder;
+    use std::io::Cursor;
+
+    let mut decoder = ::image::ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()?
+        .into_decoder()?;
+    let orientation = decoder
+        .orientation()
+        .unwrap_or(Orientation::NoTransforms);
+    let mut img = ::image::DynamicImage::from_decoder(decoder)?;
+    img.apply_orientation(orientation);
+    Ok(img.to_rgb8())
 }
 
 /// Center-crops `src` to the largest sub-rectangle whose aspect ratio matches
@@ -591,18 +598,17 @@ mod tests {
         assert!(matches!(e1, BeadError::InvalidImage { .. }));
     }
 
-    // ---- 6.8 EXIF orientation is not auto-applied ---------------------------
+    // ---- 6.8 EXIF orientation is applied to pixels ------------------------
 
     #[test]
-    fn exif_orientation_not_applied() {
-        // The fixture is an 8×4 JPEG carrying an EXIF Orientation=6 tag. Decoding
-        // at the STORED orientation must return 8×4 (unrotated). If decoding ever
-        // starts auto-applying EXIF, this would flip to 4×8 and fail loudly.
+    fn exif_orientation_applied() {
+        // Fixture: 8×4 JPEG with EXIF Orientation=6 (stored sideways). After
+        // apply_orientation the pixel grid must match the upright 4×8 layout.
         let img = decode_image(EXIF_JPG).unwrap();
         assert_eq!(
             (img.width(), img.height()),
-            (8, 4),
-            "EXIF orientation must not be auto-applied (stored size is 8×4)"
+            (4, 8),
+            "EXIF orientation must be applied (upright size is 4×8)"
         );
     }
 

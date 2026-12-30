@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../infrastructure/palette_codec.dart' show PaletteColor;
+import 'bead_grid_cell_labels.dart';
 import 'bead_grid_layout.dart';
 
 /// A zoomable, tappable bead grid rendered from `BeadPattern.cells` + the
@@ -27,6 +28,10 @@ import 'bead_grid_layout.dart';
 /// **Cell boundaries are visible** — the painter fills the content area with the
 /// line color first, then draws each cell deflated by a small gap, so the line
 /// color shows through as fine grid lines (scales with cell size, clamped).
+///
+/// **Per-cell palette codes** are drawn centered in each bead when the on-screen
+/// cell is large enough; dense grids start without labels until the user
+/// pinch-zooms (see [paintCellCodeLabel]).
 ///
 /// **Data source is the structured `cells` array, NOT the `previewPng`
 /// bitmap** — keeps the "never derive info from the rendered image" hard
@@ -238,6 +243,7 @@ class _BeadGridViewState extends State<BeadGridView> {
                         height: widget.height,
                         borderRings: widget.borderRings,
                         colors: [for (final p in widget.palette) p.rgb],
+                        codes: [for (final p in widget.palette) p.code],
                         highlightedIndex: widget.highlightedIndex,
                         accent: scheme.primary,
                         lineColor: scheme.outline,
@@ -268,6 +274,7 @@ class _BeadGridPainter extends CustomPainter {
     required this.height,
     required this.borderRings,
     required this.colors,
+    required this.codes,
     required this.highlightedIndex,
     required this.accent,
     required this.lineColor,
@@ -281,6 +288,7 @@ class _BeadGridPainter extends CustomPainter {
   final int height;
   final int borderRings;
   final List<Color> colors;
+  final List<String> codes;
   final int? highlightedIndex;
   final Color accent;
   final Color lineColor;
@@ -325,12 +333,14 @@ class _BeadGridPainter extends CustomPainter {
         final color =
             (idx >= 0 && idx < colors.length) ? colors[idx] : lineColor;
         fill.color = color;
-        canvas.drawRect(
-          Offset(content.left + c * cellSize + inset,
-                  content.top + r * cellSize + inset) &
-              drawSize,
-          fill,
-        );
+        final inner = Offset(content.left + c * cellSize + inset,
+                content.top + r * cellSize + inset) &
+            drawSize;
+        canvas.drawRect(inner, fill);
+
+        if (idx >= 0 && idx < codes.length) {
+          paintCellCodeLabel(canvas, inner, codes[idx], color);
+        }
       }
     }
 
@@ -408,6 +418,7 @@ class _BeadGridPainter extends CustomPainter {
       old.width != width ||
       old.height != height ||
       old.borderRings != borderRings ||
+      old.codes != codes ||
       old.accent != accent ||
       old.lineColor != lineColor ||
       old.boldLineColor != boldLineColor ||
