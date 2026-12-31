@@ -126,8 +126,8 @@ struct FavoritesView: View {
                     .buttonStyle(BeadPrimaryButtonStyle())
                     .padding(.horizontal, 28)
                 }
-                .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .center)
                 .padding(.vertical, 16)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .center)
             }
         }
     }
