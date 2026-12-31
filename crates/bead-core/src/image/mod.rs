@@ -355,6 +355,7 @@ pub fn image_to_grid(
 
 /// Decode + crop + resize preserving alpha when the source has transparency.
 mod cartoon;
+mod cartoon_outline;
 
 pub use cartoon::image_to_cartoon_grid;
 

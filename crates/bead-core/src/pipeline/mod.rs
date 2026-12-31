@@ -212,6 +212,9 @@ pub fn generate_pattern(
     // See pipeline spec error priority.
     let reducer = match opts.max_colors {
         Some(n) => Some(GreedyReducer::new(palette, opts.matcher, n)?),
+        None if opts.generator == GeneratorKind::Cartoon => {
+            Some(GreedyReducer::new(palette, opts.matcher, 42)?)
+        }
         None => None,
     };
     // ③ Coloring / board assignment, branched on the generator. Both produce a
@@ -247,7 +250,7 @@ pub fn generate_pattern(
     // derive from this despeckled pattern.
     let pattern = match (opts.despeckle, opts.generator) {
         (Some(s), _) => despeckle_with_palette(&pattern, s, palette),
-        (None, GeneratorKind::Cartoon) => despeckle_with_palette(&pattern, 2, palette),
+        (None, GeneratorKind::Cartoon) => despeckle_with_palette(&pattern, 3, palette),
         (None, _) => pattern,
     };
     let stats = count_colors(&pattern, palette);

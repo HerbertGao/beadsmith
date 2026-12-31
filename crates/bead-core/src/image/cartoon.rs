@@ -1,10 +1,10 @@
-//! Cartoon-mode downsampling: per-cell color from the **dominant quantized cluster**
-//! (adjacent 5-bit bins merged), using the cluster's weighted **median** RGB.
-//! Optional **secondary-cluster** line/highlight pickup when a contrasting cluster
-//! is large enough to represent ink or specular edge — never scattered minority pixels.
-//! Avoids resize filters that blend ink lines into skin tones.
+//! Cartoon-mode downsampling: contrast-aware **outline expansion** (PixelOE-style)
+//! then per-cell color from expanded ink or dominant-cluster weighted **median**.
+//! Secondary-cluster line/highlight pickup when a contrasting cluster is large enough.
 
 use ::image::{RgbImage, RgbaImage};
+
+use super::cartoon_outline::contrast_aware_outline_expand;
 
 use super::{
     crop_center, crop_center_rgba, decode_dynamic, image_has_transparency, rgb_for_alpha_match,
@@ -56,6 +56,10 @@ const LINE_LUMA_BELOW: u32 = 36;
 const HIGHLIGHT_LUMA_ABOVE: u32 = 28;
 /// When the dominant cluster spans multiple luminances, trim outliers beyond this luma delta.
 const DOMINANT_LUMA_TRIM: u32 = 26;
+/// Expanded-outline pixels need this permille of cell mass to drive the cell color.
+const OUTLINE_MIN_PERMILLE: u32 = 200;
+const OUTLINE_PRIO_FLOOR: u32 = 112;
+const OUTLINE_LUMA_DELTA: u32 = 28;
 
 /// Upper weighted median (deterministic tie: first channel value that crosses half mass).
 fn weighted_median(values: &[(u8, u64)]) -> u8 {
@@ -123,14 +127,16 @@ fn quant_components(bins: &[(u32, u64)]) -> Vec<(Vec<u32>, u64)> {
     components
 }
 
+type CellSample = ([u8; 3], u32, u32);
+
 fn median_for_cluster(
-    samples: &[([u8; 3], u32)],
+    samples: &[CellSample],
     cluster: &std::collections::BTreeSet<u32>,
 ) -> [u8; 3] {
     let mut rs: Vec<(u8, u64)> = Vec::new();
     let mut gs: Vec<(u8, u64)> = Vec::new();
     let mut bs: Vec<(u8, u64)> = Vec::new();
-    for &(rgb, w) in samples {
+    for &(rgb, w, _) in samples {
         if !cluster.contains(&quant_key(rgb)) {
             continue;
         }
@@ -151,7 +157,7 @@ fn median_for_cluster(
 
 /// Dominant-cluster median with a luma trim so weak stubble/haze bins do not muddy flat skin.
 fn dominant_cluster_median(
-    samples: &[([u8; 3], u32)],
+    samples: &[CellSample],
     cluster: &std::collections::BTreeSet<u32>,
 ) -> [u8; 3] {
     let rough = median_for_cluster(samples, cluster);
@@ -159,7 +165,7 @@ fn dominant_cluster_median(
     let mut rs: Vec<(u8, u64)> = Vec::new();
     let mut gs: Vec<(u8, u64)> = Vec::new();
     let mut bs: Vec<(u8, u64)> = Vec::new();
-    for &(rgb, w) in samples {
+    for &(rgb, w, _) in samples {
         if !cluster.contains(&quant_key(rgb)) {
             continue;
         }
@@ -187,17 +193,32 @@ fn meets_permille(cluster_w: u64, total_weight: u64, permille: u32) -> bool {
 }
 
 /// Fold per-pixel samples into one representative RGB for a bead cell.
-fn summarize_cell(samples: &[([u8; 3], u32)]) -> [u8; 3] {
+fn summarize_cell(samples: &[CellSample]) -> [u8; 3] {
     if samples.is_empty() {
         return [0, 0, 0];
     }
-    let total_weight: u64 = samples.iter().map(|&(_, w)| w as u64).sum();
+    let total_weight: u64 = samples.iter().map(|&(_, w, _)| w as u64).sum();
     if total_weight == 0 {
         return [0, 0, 0];
     }
 
+    let mut outline_w: u64 = 0;
+    let mut outline_rs: Vec<(u8, u64)> = Vec::new();
+    let mut outline_gs: Vec<(u8, u64)> = Vec::new();
+    let mut outline_bs: Vec<(u8, u64)> = Vec::new();
+    for &(rgb, w, prio) in samples {
+        if prio < OUTLINE_PRIO_FLOOR {
+            continue;
+        }
+        let w64 = w as u64;
+        outline_w += w64;
+        outline_rs.push((rgb[0], w64));
+        outline_gs.push((rgb[1], w64));
+        outline_bs.push((rgb[2], w64));
+    }
+
     let mut bins: Vec<(u32, u64)> = Vec::new();
-    for &(rgb, w) in samples {
+    for &(rgb, w, _) in samples {
         let key = quant_key(rgb);
         let w64 = w as u64;
         if let Some(entry) = bins.iter_mut().find(|e| e.0 == key) {
@@ -215,6 +236,19 @@ fn summarize_cell(samples: &[([u8; 3], u32)]) -> [u8; 3] {
     let dom_set: std::collections::BTreeSet<u32> = dom_keys.into_iter().collect();
     let base = dominant_cluster_median(samples, &dom_set);
     let base_luma = luma(base);
+
+    if outline_w > 0 && meets_permille(outline_w, total_weight, OUTLINE_MIN_PERMILLE) {
+        let ol = [
+            weighted_median(&outline_rs),
+            weighted_median(&outline_gs),
+            weighted_median(&outline_bs),
+        ];
+        if rgb_dist_sq(ol, base) >= DETAIL_CONTRAST_DIST_SQ
+            && base_luma.abs_diff(luma(ol)) >= OUTLINE_LUMA_DELTA
+        {
+            return ol;
+        }
+    }
 
     let mut best_line: Option<([u8; 3], u64)> = None;
     let mut best_hi: Option<([u8; 3], u64)> = None;
@@ -264,6 +298,22 @@ fn summarize_cell(samples: &[([u8; 3], u32)]) -> [u8; 3] {
     base
 }
 
+fn rgba_to_rgb_for_outline(src: &RgbaImage) -> RgbImage {
+    let mut out = RgbImage::new(src.width(), src.height());
+    for y in 0..src.height() {
+        for x in 0..src.width() {
+            let c = src.get_pixel(x, y).0;
+            let rgb = if c[3] == 0 {
+                [0, 0, 0]
+            } else {
+                rgb_for_alpha_match(c[0], c[1], c[2], c[3])
+            };
+            out.put_pixel(x, y, ::image::Rgb(rgb));
+        }
+    }
+    out
+}
+
 fn cell_bounds(
     i: usize,
     j: usize,
@@ -301,8 +351,10 @@ fn cartoon_grid_rgb(src: &RgbImage, width: u32, height: u32) -> PixelGrid {
     let h = height as usize;
     let sx = src.width() as f32 / width as f32;
     let sy = src.height() as f32 / height as f32;
+    let cell_px = sx.max(sy);
+    let maps = contrast_aware_outline_expand(src, cell_px);
     let mut pixels = vec![[0u8; 3]; w * h];
-    let mut samples_buf: Vec<([u8; 3], u32)> = Vec::new();
+    let mut samples_buf: Vec<CellSample> = Vec::new();
 
     for j in 0..h {
         for i in 0..w {
@@ -310,9 +362,15 @@ fn cartoon_grid_rgb(src: &RgbImage, width: u32, height: u32) -> PixelGrid {
             samples_buf.clear();
             for y in y0..y1 {
                 for x in x0..x1 {
-                    let p = src.get_pixel(x, y).0;
+                    let idx = (y * src.width() + x) as usize;
+                    let prio = maps.detail_priority[idx] as u32;
+                    let p = if prio >= OUTLINE_PRIO_FLOOR {
+                        maps.expanded.get_pixel(x, y).0
+                    } else {
+                        src.get_pixel(x, y).0
+                    };
                     let weight = sample_weight(x, y, x0, y0, x1, y1);
-                    samples_buf.push((p, weight));
+                    samples_buf.push((p, weight, prio));
                 }
             }
             pixels[j * w + i] = summarize_cell(&samples_buf);
@@ -332,9 +390,12 @@ fn cartoon_grid_rgba(src: &RgbaImage, width: u32, height: u32) -> PixelGrid {
     let h = height as usize;
     let sx = src.width() as f32 / width as f32;
     let sy = src.height() as f32 / height as f32;
+    let cell_px = sx.max(sy);
+    let opaque_rgb = rgba_to_rgb_for_outline(src);
+    let maps = contrast_aware_outline_expand(&opaque_rgb, cell_px);
     let mut pixels = vec![[0u8; 3]; w * h];
     let mut alphas = vec![0u8; w * h];
-    let mut samples_buf: Vec<([u8; 3], u32)> = Vec::new();
+    let mut samples_buf: Vec<CellSample> = Vec::new();
 
     for j in 0..h {
         for i in 0..w {
@@ -350,10 +411,15 @@ fn cartoon_grid_rgba(src: &RgbaImage, width: u32, height: u32) -> PixelGrid {
                     if p[3] == 0 {
                         continue;
                     }
-                    let rgb = rgb_for_alpha_match(p[0], p[1], p[2], p[3]);
-                    let edge_w = sample_weight(x, y, x0, y0, x1, y1);
-                    let weight = (p[3] as u32).saturating_mul(edge_w);
-                    samples_buf.push((rgb, weight.max(1)));
+                    let weight = (p[3] as u32).saturating_mul(sample_weight(x, y, x0, y0, x1, y1));
+                    let idx = (y * opaque_rgb.width() + x) as usize;
+                    let prio = maps.detail_priority[idx] as u32;
+                    let rgb = if prio >= OUTLINE_PRIO_FLOOR {
+                        maps.expanded.get_pixel(x, y).0
+                    } else {
+                        opaque_rgb.get_pixel(x, y).0
+                    };
+                    samples_buf.push((rgb, weight.max(1), prio));
                 }
             }
             let idx = j * w + i;
@@ -416,10 +482,10 @@ mod tests {
     fn minority_line_mass_uses_dominant_cluster_median() {
         let mut samples = Vec::new();
         for _ in 0..90 {
-            samples.push(([240, 200, 180], 1));
+            samples.push(([240, 200, 180], 1, 0));
         }
         for _ in 0..10 {
-            samples.push(([10, 10, 10], 1));
+            samples.push(([10, 10, 10], 1, 0));
         }
         let rgb = summarize_cell(&samples);
         assert!(
@@ -432,10 +498,10 @@ mod tests {
     fn adjacent_bins_merge_for_median() {
         let mut samples = Vec::new();
         for _ in 0..50 {
-            samples.push(([240, 200, 180], 1));
+            samples.push(([240, 200, 180], 1, 0));
         }
         for _ in 0..50 {
-            samples.push(([232, 192, 172], 1));
+            samples.push(([232, 192, 172], 1, 0));
         }
         let rgb = summarize_cell(&samples);
         assert!(
@@ -448,9 +514,9 @@ mod tests {
     fn single_outlier_does_not_paint_cell() {
         let mut samples = Vec::new();
         for _ in 0..49 {
-            samples.push(([240, 200, 180], 1));
+            samples.push(([240, 200, 180], 1, 0));
         }
-        samples.push(([10, 10, 10], 1));
+        samples.push(([10, 10, 10], 1, 0));
         let rgb = summarize_cell(&samples);
         assert!(
             test_luma(rgb) > 80,
@@ -462,10 +528,10 @@ mod tests {
     fn coherent_line_cluster_can_win_cell() {
         let mut samples = Vec::new();
         for _ in 0..70 {
-            samples.push(([240, 200, 180], 1));
+            samples.push(([240, 200, 180], 1, 0));
         }
         for _ in 0..30 {
-            samples.push(([8, 8, 8], 1));
+            samples.push(([8, 8, 8], 1, 0));
         }
         let rgb = summarize_cell(&samples);
         assert!(
@@ -478,10 +544,10 @@ mod tests {
     fn highlight_cluster_picks_light_secondary() {
         let mut samples = Vec::new();
         for _ in 0..75 {
-            samples.push(([140, 20, 20], 1));
+            samples.push(([140, 20, 20], 1, 0));
         }
         for _ in 0..25 {
-            samples.push(([250, 245, 240], 1));
+            samples.push(([250, 245, 240], 1, 0));
         }
         let rgb = summarize_cell(&samples);
         assert!(
