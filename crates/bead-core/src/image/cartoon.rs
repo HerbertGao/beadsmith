@@ -281,7 +281,10 @@ mod tests {
         }
         samples.push(([10, 10, 10], 1));
         let rgb = summarize_cell(&samples);
-        assert!(luma(rgb) > 80, "one line pixel must not repaint cell, got {rgb:?}");
+        assert!(
+            luma(rgb) > 80,
+            "one line pixel must not repaint cell, got {rgb:?}"
+        );
     }
 
     #[test]
