@@ -75,10 +75,9 @@ struct ResultView: View {
                             Label(l10n(.saveToAlbum, prefs: prefs), systemImage: "square.and.arrow.down")
                         }
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        Label(l10n(.moreActions, prefs: prefs), systemImage: "ellipsis.circle")
                             .symbolRenderingMode(.hierarchical)
                     }
-                    .accessibilityLabel(l10n(.moreActions, prefs: prefs))
                 }
             }
         }
@@ -248,7 +247,11 @@ struct ResultView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(l10n(.done, prefs: prefs)) { showStatsSheet = false }
+                    Button {
+                        showStatsSheet = false
+                    } label: {
+                        Label(l10n(.done, prefs: prefs), systemImage: "checkmark")
+                    }
                 }
             }
         }

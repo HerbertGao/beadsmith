@@ -15,11 +15,34 @@ targets:
     platform: iOS
     sources:
       - path: Beadsmith
+        excludes:
+          - Info.plist
       - path: Generated
         buildPhase: sources
       - path: Generated/bead_uniffiFFI.h
         buildPhase: headers
         headerVisibility: public
+    # XcodeGen rewrites Beadsmith/Info.plist on `xcodegen generate`; keep keys here.
+    info:
+      path: Beadsmith/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: zh-Hans
+        CFBundleDisplayName: 拼豆匠
+        CFBundleName: 拼豆匠
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        ITSAppUsesNonExemptEncryption: false
+        LSRequiresIPhoneOS: true
+        NSPhotoLibraryAddUsageDescription: 将生成的拼豆图案保存到相册
+        NSPhotoLibraryUsageDescription: 选择图片以生成拼豆图案
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.beadsmith.beadsmith

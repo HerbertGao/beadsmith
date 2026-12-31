@@ -83,6 +83,28 @@ struct BeadCard: ViewModifier {
 extension View {
     func beadScreenBackground() -> some View { modifier(BeadScreenBackground()) }
     func beadCard() -> some View { modifier(BeadCard()) }
+
+    /// Keeps forms and hero content readable on iPad, iPhone Duo inner display, and Split View.
+    func beadReadableContentWidth(maxWidth: CGFloat = 560) -> some View {
+        modifier(BeadReadableContentWidth(maxWidth: maxWidth))
+    }
+}
+
+struct BeadReadableContentWidth: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    var maxWidth: CGFloat
+
+    func body(content: Content) -> some View {
+        Group {
+            if horizontalSizeClass == .regular {
+                content
+                    .frame(maxWidth: maxWidth)
+                    .frame(maxWidth: .infinity)
+            } else {
+                content
+            }
+        }
+    }
 }
 
 // MARK: - Brand hero

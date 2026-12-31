@@ -26,36 +26,46 @@ struct CropView: View {
     var body: some View {
         VStack(spacing: 20) {
             if let previewImage {
-                CropPreview(
-                    image: previewImage,
-                    aspect: aspect,
-                    zoom: zoom,
-                    pan: pan,
-                    zoomBase: $zoomBase,
-                    panBase: $panBase,
-                    zoomOut: $zoom,
-                    panOut: $pan
-                )
-                .frame(maxWidth: .infinity)
-                .aspectRatio(CGFloat(aspect), contentMode: .fit)
-                .frame(maxHeight: 400)
-                .padding(.horizontal, 16)
+                GeometryReader { geo in
+                    let previewCap = min(420, max(220, geo.size.height * 0.52))
+                    VStack(spacing: 20) {
+                        CropPreview(
+                            image: previewImage,
+                            aspect: aspect,
+                            zoom: zoom,
+                            pan: pan,
+                            zoomBase: $zoomBase,
+                            panBase: $panBase,
+                            zoomOut: $zoom,
+                            panOut: $pan
+                        )
+                        .frame(maxWidth: .infinity)
+                        .aspectRatio(CGFloat(aspect), contentMode: .fit)
+                        .frame(maxHeight: previewCap)
+                        .padding(.horizontal, 16)
 
-                aspectPicker
-                    .padding(.horizontal, 16)
+                        aspectPicker
+                            .padding(.horizontal, 16)
 
-                HStack(spacing: 10) {
-                    BeadToolButton(title: l10n(.cropRotateLeft, prefs: prefs), systemImage: "rotate.left") {
-                        quarterTurns = (quarterTurns + 3) % 4
+                        HStack(spacing: 10) {
+                            BeadToolButton(title: l10n(.cropRotateLeft, prefs: prefs), systemImage: "rotate.left") {
+                                quarterTurns = (quarterTurns + 3) % 4
+                            }
+                            BeadToolButton(title: l10n(.cropMirror, prefs: prefs), systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right") {
+                                flipH.toggle()
+                            }
+                            BeadToolButton(title: l10n(.cropReset, prefs: prefs), systemImage: "arrow.counterclockwise") {
+                                resetFraming()
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .beadReadableContentWidth(maxWidth: 600)
+
+                        Spacer(minLength: 0)
                     }
-                    BeadToolButton(title: l10n(.cropMirror, prefs: prefs), systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right") {
-                        flipH.toggle()
-                    }
-                    BeadToolButton(title: l10n(.cropReset, prefs: prefs), systemImage: "arrow.counterclockwise") {
-                        resetFraming()
-                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
-                .padding(.horizontal, 16)
+                .layoutPriority(1)
             } else if imageLoadFailed {
                 ContentUnavailableView(
                     l10n(.cropCannotReadTitle, prefs: prefs),
@@ -81,8 +91,10 @@ struct CropView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(l10n(.cropConfirm, prefs: prefs)) { confirmCrop() }
-                    .fontWeight(.semibold)
+                Button(action: confirmCrop) {
+                    Label(l10n(.cropConfirm, prefs: prefs), systemImage: "checkmark")
+                }
+                .fontWeight(.semibold)
             }
         }
         .onAppear { syncImageSession() }

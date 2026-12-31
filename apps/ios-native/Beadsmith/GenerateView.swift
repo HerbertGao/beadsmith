@@ -39,6 +39,7 @@ struct GenerateView: View {
             .padding(.horizontal, 16)
             .padding(.top, 8)
             .padding(.bottom, 16)
+            .beadReadableContentWidth(maxWidth: 600)
         }
         .scrollDismissesKeyboard(.interactively)
         .beadScreenBackground()
@@ -46,6 +47,7 @@ struct GenerateView: View {
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             generateBar
+                .beadReadableContentWidth(maxWidth: 600)
         }
         .sheet(isPresented: $showPaletteSheet) {
             PalettePickerSheet(selection: $app.settings.paletteId) {
@@ -198,7 +200,9 @@ struct GenerateView: View {
                 BeadNumericStepperRow(
                     title: l10n(.maxColors, prefs: prefs),
                     value: Binding(
-                        get: { Int(app.settings.maxColors) },
+                        get: {
+                            min(Self.maxColorsStepperUpper, max(1, Int(app.settings.maxColors)))
+                        },
                         set: { newVal in
                             app.settings.maxColors = UInt32(
                                 min(Self.maxColorsStepperUpper, max(1, newVal))
@@ -348,11 +352,20 @@ struct GenerateView: View {
             computeLockedGridPair(value: app.settings.width, aspect: aspect, valueIsWidth: true),
             persistWidth: false
         )
+        var normalized = false
         if app.settings.maxColors < 1 {
             app.settings.maxColors = 1
+            normalized = true
+        } else if app.settings.maxColors > Self.maxColorsStepperUpper {
+            app.settings.maxColors = UInt32(Self.maxColorsStepperUpper)
+            normalized = true
         }
         if app.settings.despeckle > Self.despeckleStepperUpper {
             app.settings.despeckle = UInt32(Self.despeckleStepperUpper)
+            normalized = true
+        }
+        if normalized {
+            app.persistSettings()
         }
     }
 
