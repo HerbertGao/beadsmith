@@ -259,8 +259,7 @@ fn summarize_cell(samples: &[CellSample]) -> [u8; 3] {
         if mass == 0 || mass >= dom_w {
             continue;
         }
-        if mass.saturating_mul(1000)
-            > dom_w.saturating_mul(SECONDARY_MAX_DOM_SHARE_PERMILLE as u64)
+        if mass.saturating_mul(1000) > dom_w.saturating_mul(SECONDARY_MAX_DOM_SHARE_PERMILLE as u64)
         {
             continue;
         }
