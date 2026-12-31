@@ -7,7 +7,7 @@
 //! The reduction seam is [`BeadReducer`] (mirroring [`crate::matcher::ColorMatcher`]):
 //! object-safe (`&dyn BeadReducer` / `Box<dyn BeadReducer>`), configuration
 //! taken at `new`, value semantics (immutable snapshot after construction).
-//! [`GreedyReducer`] is the greedy least-usage merge implementation; its
+//! [`GreedyReducer`] is the greedy merge implementation (usage × color-distance
 //! perceptual metric reuses the matcher's shared sRGB→space conversion
 //! (`srgb_to_lab`/`srgb_to_oklab`, no local copy) and a byte-for-byte-isomorphic
 //! squared-sum distance (design D3/D5).
@@ -57,60 +57,32 @@ impl ColorSnapshot {
         }
     }
 
-    /// Among the in-use colors (excluding `sac`), the perceptually nearest to
-    /// `sac` by squared distance; the lowest palette index wins a tie (strict
-    /// `<` while scanning ascending — same rule as `ColorMatcher`). At least one
-    /// other in-use color is guaranteed by the caller, so a real index is
-    /// returned. No `sqrt`; no `mul_add` on the `f32` path (design D3/D5, T4).
-    fn nearest_target(&self, sac: usize, in_use: &[bool]) -> usize {
-        let mut best_i = 0usize;
+    /// Squared distance between palette colors `i` and `j`, scaled to `u64` for
+    /// merge-cost ordering (RGB exact; perceptual via fixed micro-scale).
+    fn dist_sq_between(&self, i: usize, j: usize) -> u64 {
         match self {
             ColorSnapshot::Rgb(cols) => {
-                let s = cols[sac];
-                let mut best_d = u32::MAX;
-                for (i, c) in cols.iter().enumerate() {
-                    if i == sac || !in_use[i] {
-                        continue;
-                    }
-                    // Widen to i32 before subtracting; accumulate in u32
-                    // (max 3*255^2 = 195075 > u16). Pure integer, cross-arch
-                    // bit-exact — same formula as `RgbMatcher` (design D3).
-                    let dr = s[0] as i32 - c[0] as i32;
-                    let dg = s[1] as i32 - c[1] as i32;
-                    let db = s[2] as i32 - c[2] as i32;
-                    let d = (dr * dr + dg * dg + db * db) as u32;
-                    if d < best_d {
-                        best_d = d;
-                        best_i = i;
-                    }
-                }
+                let a = cols[i];
+                let b = cols[j];
+                let dr = a[0] as i32 - b[0] as i32;
+                let dg = a[1] as i32 - b[1] as i32;
+                let db = a[2] as i32 - b[2] as i32;
+                (dr * dr + dg * dg + db * db) as u64
             }
             ColorSnapshot::Perceptual(cols) => {
-                let s = cols[sac];
-                let mut best_d = f32::INFINITY;
-                for (i, c) in cols.iter().enumerate() {
-                    if i == sac || !in_use[i] {
-                        continue;
-                    }
-                    // Sum of squared component diffs (= ΔE76² / ΔEok²); `√` is
-                    // monotonic so squared distance preserves the argmin. Plain
-                    // f32 ops, no mul_add/FMA (same as Lab/Oklab matchers).
-                    let dl = s[0] - c[0];
-                    let da = s[1] - c[1];
-                    let db = s[2] - c[2];
-                    let d = dl * dl + da * da + db * db;
-                    if d < best_d {
-                        best_d = d;
-                        best_i = i;
-                    }
-                }
+                let a = cols[i];
+                let b = cols[j];
+                let dl = a[0] - b[0];
+                let da = a[1] - b[1];
+                let db = a[2] - b[2];
+                let d = dl * dl + da * da + db * db;
+                (d * 1_000_000.0).max(1.0) as u64
             }
         }
-        best_i
     }
 }
 
-/// Palette-aware bead-color reducer: greedy least-usage merge (design D2).
+/// Palette-aware bead-color reducer: greedy usage×distance merge (design D2).
 ///
 /// Holds an order-preserving color snapshot in the matcher's space plus the
 /// `max_colors` upper bound, both taken at construction — immutable after `new`
@@ -188,19 +160,40 @@ impl BeadReducer for GreedyReducer {
         let mut rep: Vec<u16> = (0..n).map(|i| i as u16).collect();
 
         while d > self.max_colors {
-            // Sacrifice: least-used in-use color; tie → LARGER index. Scanning
-            // ascending with `<=` lets the larger index win a usage tie.
-            let mut sac = 0usize;
-            let mut best_u = u32::MAX;
-            for (i, &used) in in_use.iter().enumerate() {
-                if used && usage[i] <= best_u {
-                    best_u = usage[i];
-                    sac = i;
+            // Pick the in-use pair (i, j) that minimizes (usage[i]+usage[j])×Δ²
+            // so rare high-contrast beads survive longer than similar neighbors.
+            let mut best_i = 0usize;
+            let mut best_j = 1usize;
+            let mut best_cost = u64::MAX;
+            for i in 0..n {
+                if !in_use[i] {
+                    continue;
+                }
+                for j in (i + 1)..n {
+                    if !in_use[j] {
+                        continue;
+                    }
+                    let dist = self.snapshot.dist_sq_between(i, j);
+                    let cost = (usage[i] as u64 + usage[j] as u64).saturating_mul(dist);
+                    let better =
+                        cost < best_cost || (cost == best_cost && (i, j) < (best_i, best_j));
+                    if better {
+                        best_cost = cost;
+                        best_i = i;
+                        best_j = j;
+                    }
                 }
             }
 
-            // Target: nearest remaining in-use color; tie → smaller index.
-            let tgt = self.snapshot.nearest_target(sac, &in_use);
+            // Merge the lower-usage index into the higher-usage; usage tie →
+            // higher palette index is sacrificed (same tie spirit as before).
+            let (sac, tgt) = if usage[best_i] < usage[best_j]
+                || (usage[best_i] == usage[best_j] && best_i > best_j)
+            {
+                (best_i, best_j)
+            } else {
+                (best_j, best_i)
+            };
 
             // Merge sacrifice into target: repoint every color currently mapped
             // to `sac` (itself + anything earlier merged into it), fold usage.

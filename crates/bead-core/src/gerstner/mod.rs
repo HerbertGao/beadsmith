@@ -28,6 +28,8 @@ pub enum GeneratorKind {
     Staged,
     /// Opt-in Gerstner superpixel path (deterministic SLIC + Oklab snap).
     Gerstner,
+    /// Cartoon flat-art path: per-cell dominant color + line/highlight preservation.
+    Cartoon,
 }
 
 /// Compactness weight `m` on the spatial term (fixed compile-time constant,

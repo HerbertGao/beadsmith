@@ -15,11 +15,11 @@
 //! in-memory data (pattern, stats, summary, PNG bytes) and a serialized JSON
 //! `String`. Persisting any of it is the frontend's job.
 
-use crate::cleanup::despeckle;
+use crate::cleanup::despeckle_with_palette;
 use crate::gerstner::{superpixel_assign, superpixel_assign_rgba, GeneratorKind};
 use crate::image::{
-    crop_center, crop_center_rgba, decode_dynamic, image_has_transparency, image_to_grid,
-    ResizeOptions,
+    crop_center, crop_center_rgba, decode_dynamic, image_has_transparency, image_to_cartoon_grid,
+    image_to_grid, ResizeOptions,
 };
 use crate::matcher::{
     match_pattern, ColorMatcher, LabMatcher, MatcherKind, OklabMatcher, RgbMatcher,
@@ -66,7 +66,8 @@ pub struct GenerateOptions {
     pub matcher: MatcherKind,
     /// Which generation front end to use. Defaults to [`GeneratorKind::Staged`]
     /// (the staged crop→resize→match path, byte-for-byte unchanged);
-    /// [`GeneratorKind::Gerstner`] opts into the superpixel path.
+    /// [`GeneratorKind::Gerstner`] opts into the superpixel path;
+    /// [`GeneratorKind::Cartoon`] uses dominant-color downsampling for flat art.
     pub generator: GeneratorKind,
     /// Optional connected-component despeckling (see [`crate::cleanup::despeckle`]):
     /// `Some(s)` merges same-color 4-connected components of ≤`s` beads into
@@ -166,6 +167,9 @@ pub fn generate_pattern(
             opts.height,
             &opts.resize,
         )?),
+        GeneratorKind::Cartoon => {
+            Front::Staged(image_to_cartoon_grid(image_bytes, opts.width, opts.height)?)
+        }
         GeneratorKind::Gerstner => {
             let dynamic = decode_dynamic(image_bytes)?;
             if image_has_transparency(&dynamic) {
@@ -242,7 +246,7 @@ pub fn generate_pattern(
     // `max_colors`'s ≤N bound still holds. Stats/summary/both PNGs below all
     // derive from this despeckled pattern.
     let pattern = match opts.despeckle {
-        Some(s) => despeckle(&pattern, s),
+        Some(s) => despeckle_with_palette(&pattern, s, palette),
         None => pattern,
     };
     let stats = count_colors(&pattern, palette);
@@ -1043,7 +1047,7 @@ mod tests {
         let grid = image_to_grid(&bytes, w, h, &opts.resize).expect("grid");
         let matcher = matcher_for_kind(opts.matcher, &palette).expect("matcher");
         let matched = match_pattern(&grid, matcher.as_ref());
-        let cleaned = despeckle(&matched, s);
+        let cleaned = despeckle_with_palette(&matched, s, &palette);
 
         assert_eq!(result.pattern, cleaned);
         assert_eq!(result.stats, count_colors(&cleaned, &palette));
@@ -1086,7 +1090,7 @@ mod tests {
         let matched = match_pattern(&grid, matcher.as_ref());
         let reducer = GreedyReducer::new(&palette, opts.matcher, n).expect("valid reducer");
         let reduced = reducer.reduce(&matched);
-        let cleaned = despeckle(&reduced, s);
+        let cleaned = despeckle_with_palette(&reduced, s, &palette);
 
         assert_eq!(result.pattern, cleaned);
         assert!(
@@ -1147,6 +1151,36 @@ mod tests {
             result.stats.len() <= n as usize,
             "stats.len() ({}) must be <= max_colors ({n})",
             result.stats.len()
+        );
+    }
+
+    // 6.5 — generator == Staged is byte-for-byte identical to the default path
+    // (Default::generator is already Staged), proving the branch introduces no
+    // difference on the default arm.
+    #[test]
+    fn cartoon_generator_runs_and_fills_board() {
+        let palette = demo_palette();
+        let (w, h) = (16u32, 16u32);
+        let bytes = demo_png(32, 32);
+        let opts = GenerateOptions {
+            width: w,
+            height: h,
+            generator: GeneratorKind::Cartoon,
+            ..Default::default()
+        };
+        let result = generate_pattern(&bytes, &palette, &opts).expect("cartoon run");
+        assert_eq!(result.pattern.cells.len(), (w * h) as usize);
+        assert!(result
+            .pattern
+            .cells
+            .iter()
+            .all(|c| c.is_some_and(|idx| (idx as usize) < palette.colors.len())));
+        let staged_grid = image_to_grid(&bytes, w, h, &opts.resize).expect("staged grid");
+        let cartoon_grid =
+            crate::image::image_to_cartoon_grid(&bytes, w, h).expect("cartoon grid");
+        assert_ne!(
+            staged_grid.pixels, cartoon_grid.pixels,
+            "cartoon downsampling must not equal triangle resize on the demo source"
         );
     }
 

@@ -19,6 +19,7 @@
 //! bit-exact**.
 
 use crate::models::BeadPattern;
+use crate::palette::Palette;
 
 /// Remove small same-color 4-connected components from a `BeadPattern`, merging
 /// each one into its **majority neighbor color**, and return a new pattern of
@@ -51,7 +52,36 @@ use crate::models::BeadPattern;
 /// `cells.len() != width * height`) — is returned verbatim. A component with
 /// **no differently-colored neighbor** (only possible when the whole image is
 /// one color) has no target and is left as-is.
+/// When `palette` is `Some`, small components whose color contrasts sharply with
+/// the majority neighbor are left intact (protects ink lines and specular dots).
+const CONTRAST_PROTECT_DIST_SQ: u32 = 3_600;
+
+#[inline]
+fn rgb_dist_sq(a: [u8; 3], b: [u8; 3]) -> u32 {
+    let dr = a[0] as i32 - b[0] as i32;
+    let dg = a[1] as i32 - b[1] as i32;
+    let db = a[2] as i32 - b[2] as i32;
+    (dr * dr + dg * dg + db * db) as u32
+}
+
 pub fn despeckle(pattern: &BeadPattern, min_region: u32) -> BeadPattern {
+    despeckle_impl(pattern, min_region, None)
+}
+
+/// Like [`despeckle`] but skips merges that would erase high-contrast detail.
+pub fn despeckle_with_palette(
+    pattern: &BeadPattern,
+    min_region: u32,
+    palette: &Palette,
+) -> BeadPattern {
+    despeckle_impl(pattern, min_region, Some(palette))
+}
+
+fn despeckle_impl(
+    pattern: &BeadPattern,
+    min_region: u32,
+    palette: Option<&Palette>,
+) -> BeadPattern {
     let width = pattern.width as usize;
     let height = pattern.height as usize;
     let cells = &pattern.cells;
@@ -117,6 +147,13 @@ pub fn despeckle(pattern: &BeadPattern, min_region: u32) -> BeadPattern {
         }
 
         if let Some(target) = majority_neighbor(cells, width, height, color, &component) {
+            if let Some(pal) = palette {
+                let c_rgb = pal.colors[color as usize].rgb;
+                let t_rgb = pal.colors[target as usize].rgb;
+                if rgb_dist_sq(c_rgb, t_rgb) > CONTRAST_PROTECT_DIST_SQ {
+                    continue;
+                }
+            }
             for &idx in &component {
                 out[idx] = Some(target);
             }
