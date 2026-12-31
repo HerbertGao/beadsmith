@@ -35,7 +35,7 @@ struct BeadGridView: View {
                     .gesture(zoomGesture)
                     .simultaneousGesture(panGesture)
                     .onTapGesture(coordinateSpace: .local) { location in
-                        selectedCode = codeAt(
+                        handleTap(
                             location: location,
                             cell: cell,
                             scale: scale,
@@ -63,28 +63,113 @@ struct BeadGridView: View {
     }
 
     private func gridCanvas(gridW: Int, gridH: Int, cell: CGFloat) -> some View {
-        Canvas { context, _ in
-            for row in 0..<gridH {
-                for col in 0..<gridW {
-                    let rect = CGRect(x: CGFloat(col) * cell, y: CGFloat(row) * cell, width: cell, height: cell)
-                    let fill: Color
-                    if row < Int(borderRings) || col < Int(borderRings)
-                        || row >= Int(borderRings) + Int(pattern.height)
-                        || col >= Int(borderRings) + Int(pattern.width) {
-                        fill = BeadColors.surfaceElevated
-                    } else {
-                        let idx = (row - Int(borderRings)) * Int(pattern.width) + (col - Int(borderRings))
-                        let ci = Int(pattern.cells[idx])
-                        fill = ci < colors.count ? Color(beadHex: colors[ci].rgbHex) : .gray
-                    }
-                    context.fill(Path(rect), with: .color(fill))
-                    if cell >= 6 {
-                        context.stroke(Path(rect), with: .color(.black.opacity(0.12)), lineWidth: 0.5)
+        let checkerCell = max(4, min(cell, 12))
+        return ZStack {
+            BeadTransparencyCheckerboard(cell: checkerCell)
+            Canvas { context, _ in
+                for row in 0..<gridH {
+                    for col in 0..<gridW {
+                        let rect = CGRect(x: CGFloat(col) * cell, y: CGFloat(row) * cell, width: cell, height: cell)
+                        if row < Int(borderRings) || col < Int(borderRings)
+                            || row >= Int(borderRings) + Int(pattern.height)
+                            || col >= Int(borderRings) + Int(pattern.width) {
+                            context.fill(Path(rect), with: .color(BeadColors.surfaceElevated))
+                        } else {
+                            let idx = (row - Int(borderRings)) * Int(pattern.width) + (col - Int(borderRings))
+                            if pattern.isCellEmpty(at: idx) {
+                                paintCheckerboard(in: rect, cell: checkerCell, context: &context)
+                            } else {
+                                let ci = Int(pattern.cells[idx])
+                                let fill = ci < colors.count ? Color(beadHex: colors[ci].rgbHex) : Color.gray
+                                context.fill(Path(rect), with: .color(fill))
+                            }
+                        }
+                        if cell >= 6 {
+                            context.stroke(Path(rect), with: .color(.black.opacity(0.12)), lineWidth: 0.5)
+                        }
                     }
                 }
             }
         }
         .drawingGroup(opaque: true)
+    }
+
+    private func paintCheckerboard(in rect: CGRect, cell: CGFloat, context: inout GraphicsContext) {
+        let cols = max(1, Int(ceil(rect.width / cell)))
+        let rows = max(1, Int(ceil(rect.height / cell)))
+        for row in 0..<rows {
+            for col in 0..<cols {
+                let tile = CGRect(
+                    x: rect.minX + CGFloat(col) * cell,
+                    y: rect.minY + CGFloat(row) * cell,
+                    width: min(cell, rect.maxX - (rect.minX + CGFloat(col) * cell)),
+                    height: min(cell, rect.maxY - (rect.minY + CGFloat(row) * cell))
+                )
+                let light = (row + col).isMultiple(of: 2)
+                context.fill(
+                    Path(tile),
+                    with: .color(light ? BeadColors.checkerLight : BeadColors.checkerDark)
+                )
+            }
+        }
+    }
+
+    private func handleTap(
+        location: CGPoint,
+        cell: CGFloat,
+        scale: CGFloat,
+        offset: CGSize,
+        contentW: CGFloat,
+        contentH: CGFloat,
+        gridW: Int,
+        gridH: Int
+    ) {
+        if let code = codeAt(
+            location: location,
+            cell: cell,
+            scale: scale,
+            offset: offset,
+            contentW: contentW,
+            contentH: contentH,
+            gridW: gridW,
+            gridH: gridH
+        ) {
+            selectedCode = code
+        } else if patternIndexAt(
+            location: location,
+            cell: cell,
+            scale: scale,
+            contentW: contentW,
+            contentH: contentH,
+            gridW: gridW,
+            gridH: gridH
+        ).map({ pattern.isCellEmpty(at: $0) }) == true {
+            selectedCode = nil
+        }
+    }
+
+    private func patternIndexAt(
+        location: CGPoint,
+        cell: CGFloat,
+        scale: CGFloat,
+        contentW: CGFloat,
+        contentH: CGFloat,
+        gridW: Int,
+        gridH: Int
+    ) -> Int? {
+        let center = CGPoint(x: contentW / 2, y: contentH / 2)
+        let p = CGPoint(
+            x: center.x + (location.x - center.x) / scale,
+            y: center.y + (location.y - center.y) / scale
+        )
+        let col = Int(p.x / cell)
+        let row = Int(p.y / cell)
+        guard col >= Int(borderRings), row >= Int(borderRings),
+              col < Int(borderRings) + Int(pattern.width),
+              row < Int(borderRings) + Int(pattern.height) else { return nil }
+        let idx = (row - Int(borderRings)) * Int(pattern.width) + (col - Int(borderRings))
+        guard idx < pattern.cells.count else { return nil }
+        return idx
     }
 
     private func codeAt(
@@ -110,6 +195,7 @@ struct BeadGridView: View {
               row < Int(borderRings) + Int(pattern.height) else { return nil }
         let idx = (row - Int(borderRings)) * Int(pattern.width) + (col - Int(borderRings))
         guard idx < pattern.cells.count else { return nil }
+        if pattern.isCellEmpty(at: idx) { return nil }
         let ci = Int(pattern.cells[idx])
         guard ci < colors.count else { return nil }
         return colors[ci].code

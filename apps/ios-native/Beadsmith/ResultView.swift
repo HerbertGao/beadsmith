@@ -151,7 +151,7 @@ struct ResultView: View {
 
     private func resultFooter(_ result: GenerationResult, stats: [ColorStatDto], mutable: Bool) -> some View {
         let pattern = result.output.pattern
-        let totalBeads = Int(pattern.width) * Int(pattern.height)
+        let totalBeads = stats.totalBeadCount()
         return VStack(spacing: 10) {
             HStack(spacing: 12) {
                 if mutable {

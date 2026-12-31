@@ -145,6 +145,10 @@ enum L10n {
         case cropErrorRead
         case cropErrorCrop
         case cropErrorEncode
+        case cropRemoveBackground
+        case cropRestoreOriginal
+        case cropRemovingBackground
+        case cropNoSubjectFound
 
         case generateTitle
         case croppedLabel
@@ -242,6 +246,10 @@ enum L10n {
             case .cropErrorRead: return "无法读取图片"
             case .cropErrorCrop: return "裁剪失败"
             case .cropErrorEncode: return "编码失败"
+            case .cropRemoveBackground: return "去背景"
+            case .cropRestoreOriginal: return "恢复原图"
+            case .cropRemovingBackground: return "正在抠图…"
+            case .cropNoSubjectFound: return "未识别到主体，已保留原图"
 
             case .generateTitle: return "设置"
             case .croppedLabel: return "已裁剪"
@@ -344,6 +352,10 @@ enum L10n {
             case .cropErrorRead: return "Can't read this image."
             case .cropErrorCrop: return "Crop failed."
             case .cropErrorEncode: return "Couldn't encode the image."
+            case .cropRemoveBackground: return "Remove background"
+            case .cropRestoreOriginal: return "Restore original"
+            case .cropRemovingBackground: return "Removing background…"
+            case .cropNoSubjectFound: return "No subject found — kept the original."
 
             case .generateTitle: return "Settings"
             case .croppedLabel: return "Cropped"

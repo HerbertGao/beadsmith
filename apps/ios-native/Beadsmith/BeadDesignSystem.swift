@@ -45,6 +45,58 @@ enum BeadColors {
             : UIColor(red: 0.110, green: 0.098, blue: 0.086, alpha: 1)
     })
     static let glowWarm = Color(red: 0.96, green: 0.72, blue: 0.55).opacity(0.35)
+
+    static let checkerLight = Color(uiColor: UIColor { t in
+        t.userInterfaceStyle == .dark
+            ? UIColor(white: 0.28, alpha: 1)
+            : UIColor(white: 0.92, alpha: 1)
+    })
+    static let checkerDark = Color(uiColor: UIColor { t in
+        t.userInterfaceStyle == .dark
+            ? UIColor(white: 0.22, alpha: 1)
+            : UIColor(white: 0.78, alpha: 1)
+    })
+}
+
+// MARK: - Transparency checkerboard
+
+struct BeadTransparencyCheckerboard: View {
+    var cell: CGFloat = 10
+
+    var body: some View {
+        Canvas { context, size in
+            let cols = max(1, Int(ceil(size.width / cell)))
+            let rows = max(1, Int(ceil(size.height / cell)))
+            for row in 0..<rows {
+                for col in 0..<cols {
+                    let rect = CGRect(
+                        x: CGFloat(col) * cell,
+                        y: CGFloat(row) * cell,
+                        width: cell,
+                        height: cell
+                    )
+                    let light = (row + col).isMultiple(of: 2)
+                    context.fill(
+                        Path(rect),
+                        with: .color(light ? BeadColors.checkerLight : BeadColors.checkerDark)
+                    )
+                }
+            }
+        }
+    }
+}
+
+struct BeadTransparentImage: View {
+    let image: UIImage
+
+    var body: some View {
+        ZStack {
+            BeadTransparencyCheckerboard(cell: 8)
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+        }
+    }
 }
 
 enum BeadHaptics {
