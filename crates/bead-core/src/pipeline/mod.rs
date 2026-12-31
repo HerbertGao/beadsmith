@@ -245,9 +245,10 @@ pub fn generate_pattern(
     // already-used adjacent colors, so it never grows the distinct-color count —
     // `max_colors`'s ≤N bound still holds. Stats/summary/both PNGs below all
     // derive from this despeckled pattern.
-    let pattern = match opts.despeckle {
-        Some(s) => despeckle_with_palette(&pattern, s, palette),
-        None => pattern,
+    let pattern = match (opts.despeckle, opts.generator) {
+        (Some(s), _) => despeckle_with_palette(&pattern, s, palette),
+        (None, GeneratorKind::Cartoon) => despeckle_with_palette(&pattern, 2, palette),
+        (None, _) => pattern,
     };
     let stats = count_colors(&pattern, palette);
     let summary = generate_summary(&pattern, palette);

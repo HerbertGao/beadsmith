@@ -1,5 +1,7 @@
 //! Cartoon-mode downsampling: per-cell color from the **dominant quantized cluster**
 //! (adjacent 5-bit bins merged), using the cluster's weighted **median** RGB.
+//! Optional **secondary-cluster** line/highlight pickup when a contrasting cluster
+//! is large enough to represent ink or specular edge — never scattered minority pixels.
 //! Avoids resize filters that blend ink lines into skin tones.
 
 use ::image::{RgbImage, RgbaImage};
@@ -32,6 +34,29 @@ fn bins_adjacent(a: u32, b: u32) -> bool {
     (ar - br).abs() <= 1 && (ag - bg).abs() <= 1 && (ab - bb).abs() <= 1
 }
 
+#[inline]
+fn rgb_dist_sq(a: [u8; 3], b: [u8; 3]) -> u32 {
+    let dr = a[0] as i32 - b[0] as i32;
+    let dg = a[1] as i32 - b[1] as i32;
+    let db = a[2] as i32 - b[2] as i32;
+    (dr * dr + dg * dg + db * db) as u32
+}
+
+#[inline]
+fn luma(rgb: [u8; 3]) -> u32 {
+    (77 * rgb[0] as u32 + 150 * rgb[1] as u32 + 29 * rgb[2] as u32) >> 8
+}
+
+/// Minimum squared RGB distance between base and a secondary detail cluster.
+const DETAIL_CONTRAST_DIST_SQ: u32 = 2_000;
+/// Secondary cluster must reach this permille of cell mass to replace the base.
+const LINE_MIN_PERMILLE: u32 = 150;
+const HIGHLIGHT_MIN_PERMILLE: u32 = 120;
+const LINE_LUMA_BELOW: u32 = 36;
+const HIGHLIGHT_LUMA_ABOVE: u32 = 28;
+/// When the dominant cluster spans multiple luminances, trim outliers beyond this luma delta.
+const DOMINANT_LUMA_TRIM: u32 = 26;
+
 /// Upper weighted median (deterministic tie: first channel value that crosses half mass).
 fn weighted_median(values: &[(u8, u64)]) -> u8 {
     if values.is_empty() {
@@ -51,23 +76,21 @@ fn weighted_median(values: &[(u8, u64)]) -> u8 {
     sorted.last().expect("non-empty").0
 }
 
-/// Find connected components of occupied quant bins (26-neighborhood in quant space).
-fn dominant_cluster_keys(bins: &[(u32, u64)]) -> Vec<u32> {
+fn weight_of_key(bins: &[(u32, u64)], k: u32) -> u64 {
+    bins.iter()
+        .find(|&&(bk, _)| bk == k)
+        .map(|&(_, w)| w)
+        .unwrap_or(0)
+}
+
+/// All occupied quant bins grouped into connected components, descending by mass.
+fn quant_components(bins: &[(u32, u64)]) -> Vec<(Vec<u32>, u64)> {
     let mut keys: Vec<u32> = bins.iter().map(|&(k, _)| k).collect();
     keys.sort_unstable();
     keys.dedup();
 
     let mut visited = vec![false; keys.len()];
-    let mut best_component: Vec<u32> = Vec::new();
-    let mut best_weight = 0u64;
-    let mut best_seed = u32::MAX;
-
-    let weight_of = |k: u32| -> u64 {
-        bins.iter()
-            .find(|&&(bk, _)| bk == k)
-            .map(|&(_, w)| w)
-            .unwrap_or(0)
-    };
+    let mut components: Vec<(Vec<u32>, u64)> = Vec::new();
 
     for start in 0..keys.len() {
         if visited[start] {
@@ -80,7 +103,7 @@ fn dominant_cluster_keys(bins: &[(u32, u64)]) -> Vec<u32> {
         while let Some(idx) = stack.pop() {
             let k = keys[idx];
             component.push(k);
-            mass += weight_of(k);
+            mass += weight_of_key(bins, k);
             for (j, &nk) in keys.iter().enumerate() {
                 if visited[j] || !bins_adjacent(k, nk) {
                     continue;
@@ -89,17 +112,78 @@ fn dominant_cluster_keys(bins: &[(u32, u64)]) -> Vec<u32> {
                 stack.push(j);
             }
         }
-        let seed = *component.iter().min().expect("non-empty component");
-        let better = mass > best_weight || (mass == best_weight && seed < best_seed);
-        if better {
-            best_weight = mass;
-            best_seed = seed;
-            best_component = component;
-        }
+        component.sort_unstable();
+        components.push((component, mass));
     }
 
-    best_component.sort_unstable();
-    best_component
+    components.sort_by(|a, b| {
+        b.1.cmp(&a.1)
+            .then_with(|| a.0.iter().min().cmp(&b.0.iter().min()))
+    });
+    components
+}
+
+fn median_for_cluster(
+    samples: &[([u8; 3], u32)],
+    cluster: &std::collections::BTreeSet<u32>,
+) -> [u8; 3] {
+    let mut rs: Vec<(u8, u64)> = Vec::new();
+    let mut gs: Vec<(u8, u64)> = Vec::new();
+    let mut bs: Vec<(u8, u64)> = Vec::new();
+    for &(rgb, w) in samples {
+        if !cluster.contains(&quant_key(rgb)) {
+            continue;
+        }
+        let w64 = w as u64;
+        rs.push((rgb[0], w64));
+        gs.push((rgb[1], w64));
+        bs.push((rgb[2], w64));
+    }
+    if rs.is_empty() {
+        return [0, 0, 0];
+    }
+    [
+        weighted_median(&rs),
+        weighted_median(&gs),
+        weighted_median(&bs),
+    ]
+}
+
+/// Dominant-cluster median with a luma trim so weak stubble/haze bins do not muddy flat skin.
+fn dominant_cluster_median(
+    samples: &[([u8; 3], u32)],
+    cluster: &std::collections::BTreeSet<u32>,
+) -> [u8; 3] {
+    let rough = median_for_cluster(samples, cluster);
+    let center_l = luma(rough);
+    let mut rs: Vec<(u8, u64)> = Vec::new();
+    let mut gs: Vec<(u8, u64)> = Vec::new();
+    let mut bs: Vec<(u8, u64)> = Vec::new();
+    for &(rgb, w) in samples {
+        if !cluster.contains(&quant_key(rgb)) {
+            continue;
+        }
+        if luma(rgb).abs_diff(center_l) > DOMINANT_LUMA_TRIM {
+            continue;
+        }
+        let w64 = w as u64;
+        rs.push((rgb[0], w64));
+        gs.push((rgb[1], w64));
+        bs.push((rgb[2], w64));
+    }
+    if rs.is_empty() {
+        return rough;
+    }
+    [
+        weighted_median(&rs),
+        weighted_median(&gs),
+        weighted_median(&bs),
+    ]
+}
+
+#[inline]
+fn meets_permille(cluster_w: u64, total_weight: u64, permille: u32) -> bool {
+    cluster_w.saturating_mul(1000) >= total_weight.saturating_mul(permille as u64)
 }
 
 /// Fold per-pixel samples into one representative RGB for a bead cell.
@@ -123,31 +207,61 @@ fn summarize_cell(samples: &[([u8; 3], u32)]) -> [u8; 3] {
         }
     }
 
-    let cluster: std::collections::BTreeSet<u32> =
-        dominant_cluster_keys(&bins).into_iter().collect();
+    let components = quant_components(&bins);
+    let (dom_keys, dom_w) = components
+        .first()
+        .map(|(k, w)| (k.clone(), *w))
+        .unwrap_or_default();
+    let dom_set: std::collections::BTreeSet<u32> = dom_keys.into_iter().collect();
+    let base = dominant_cluster_median(samples, &dom_set);
+    let base_luma = luma(base);
 
-    let mut rs: Vec<(u8, u64)> = Vec::new();
-    let mut gs: Vec<(u8, u64)> = Vec::new();
-    let mut bs: Vec<(u8, u64)> = Vec::new();
-    for &(rgb, w) in samples {
-        if !cluster.contains(&quant_key(rgb)) {
+    let mut best_line: Option<([u8; 3], u64)> = None;
+    let mut best_hi: Option<([u8; 3], u64)> = None;
+
+    for (keys, mass) in components.into_iter().skip(1) {
+        if mass == 0 || mass >= dom_w {
             continue;
         }
-        let w64 = w as u64;
-        rs.push((rgb[0], w64));
-        gs.push((rgb[1], w64));
-        bs.push((rgb[2], w64));
+        let set: std::collections::BTreeSet<u32> = keys.into_iter().collect();
+        let rgb = median_for_cluster(samples, &set);
+        if rgb_dist_sq(rgb, base) < DETAIL_CONTRAST_DIST_SQ {
+            continue;
+        }
+        let lu = luma(rgb);
+        if base_luma > lu + LINE_LUMA_BELOW && meets_permille(mass, total_weight, LINE_MIN_PERMILLE)
+        {
+            let replace = match best_line {
+                None => true,
+                Some((prev_rgb, prev_w)) => {
+                    mass > prev_w || (mass == prev_w && lu < luma(prev_rgb))
+                }
+            };
+            if replace {
+                best_line = Some((rgb, mass));
+            }
+        } else if lu > base_luma + HIGHLIGHT_LUMA_ABOVE
+            && meets_permille(mass, total_weight, HIGHLIGHT_MIN_PERMILLE)
+        {
+            let replace = match best_hi {
+                None => true,
+                Some((prev_rgb, prev_w)) => {
+                    mass > prev_w || (mass == prev_w && lu > luma(prev_rgb))
+                }
+            };
+            if replace {
+                best_hi = Some((rgb, mass));
+            }
+        }
     }
 
-    if rs.is_empty() {
-        return [0, 0, 0];
+    if let Some((line_rgb, _)) = best_line {
+        return line_rgb;
     }
-
-    [
-        weighted_median(&rs),
-        weighted_median(&gs),
-        weighted_median(&bs),
-    ]
+    if let Some((hi_rgb, _)) = best_hi {
+        return hi_rgb;
+    }
+    base
 }
 
 fn cell_bounds(
@@ -165,6 +279,23 @@ fn cell_bounds(
     (x0, y0, x1.min(big_w), y1.min(big_h))
 }
 
+/// Slight center emphasis so ink at cell borders does not thicken entire cells.
+#[inline]
+fn sample_weight(x: u32, y: u32, x0: u32, y0: u32, x1: u32, y1: u32) -> u32 {
+    let w = x1.saturating_sub(x0).max(1);
+    let h = y1.saturating_sub(y0).max(1);
+    let cx = (x0 + x1).saturating_sub(1) / 2;
+    let cy = (y0 + y1).saturating_sub(1) / 2;
+    let dx = (x as i32 - cx as i32).unsigned_abs();
+    let dy = (y as i32 - cy as i32).unsigned_abs();
+    let in_center = dx * 2 <= w && dy * 2 <= h;
+    if in_center {
+        2
+    } else {
+        1
+    }
+}
+
 fn cartoon_grid_rgb(src: &RgbImage, width: u32, height: u32) -> PixelGrid {
     let w = width as usize;
     let h = height as usize;
@@ -180,7 +311,8 @@ fn cartoon_grid_rgb(src: &RgbImage, width: u32, height: u32) -> PixelGrid {
             for y in y0..y1 {
                 for x in x0..x1 {
                     let p = src.get_pixel(x, y).0;
-                    samples_buf.push((p, 1));
+                    let weight = sample_weight(x, y, x0, y0, x1, y1);
+                    samples_buf.push((p, weight));
                 }
             }
             pixels[j * w + i] = summarize_cell(&samples_buf);
@@ -219,8 +351,9 @@ fn cartoon_grid_rgba(src: &RgbaImage, width: u32, height: u32) -> PixelGrid {
                         continue;
                     }
                     let rgb = rgb_for_alpha_match(p[0], p[1], p[2], p[3]);
-                    let weight = p[3] as u32;
-                    samples_buf.push((rgb, weight));
+                    let edge_w = sample_weight(x, y, x0, y0, x1, y1);
+                    let weight = (p[3] as u32).saturating_mul(edge_w);
+                    samples_buf.push((rgb, weight.max(1)));
                 }
             }
             let idx = j * w + i;
@@ -241,7 +374,7 @@ fn cartoon_grid_rgba(src: &RgbaImage, width: u32, height: u32) -> PixelGrid {
     }
 }
 
-/// Decode, center-crop, and build a cartoon-mode `PixelGrid` at `width×height`.
+/// Decode, center-crop, and build a cartoon mode `PixelGrid` at `width×height`.
 pub fn image_to_cartoon_grid(
     bytes: &[u8],
     width: u32,
@@ -275,8 +408,8 @@ mod tests {
     use super::*;
 
     #[inline]
-    fn luma(rgb: [u8; 3]) -> u32 {
-        (77 * rgb[0] as u32 + 150 * rgb[1] as u32 + 29 * rgb[2] as u32) >> 8
+    fn test_luma(rgb: [u8; 3]) -> u32 {
+        luma(rgb)
     }
 
     #[test]
@@ -290,14 +423,13 @@ mod tests {
         }
         let rgb = summarize_cell(&samples);
         assert!(
-            luma(rgb) > 80,
+            test_luma(rgb) > 80,
             "skin cluster median should win, got {rgb:?}"
         );
     }
 
     #[test]
     fn adjacent_bins_merge_for_median() {
-        // Same skin tone split across quant bin boundary (>>3 step = 8).
         let mut samples = Vec::new();
         for _ in 0..50 {
             samples.push(([240, 200, 180], 1));
@@ -321,8 +453,40 @@ mod tests {
         samples.push(([10, 10, 10], 1));
         let rgb = summarize_cell(&samples);
         assert!(
-            luma(rgb) > 80,
+            test_luma(rgb) > 80,
             "one line pixel must not pull median, got {rgb:?}"
+        );
+    }
+
+    #[test]
+    fn coherent_line_cluster_can_win_cell() {
+        let mut samples = Vec::new();
+        for _ in 0..70 {
+            samples.push(([240, 200, 180], 1));
+        }
+        for _ in 0..30 {
+            samples.push(([8, 8, 8], 1));
+        }
+        let rgb = summarize_cell(&samples);
+        assert!(
+            test_luma(rgb) < 40,
+            "30% coherent ink cluster should win, got {rgb:?}"
+        );
+    }
+
+    #[test]
+    fn highlight_cluster_picks_light_secondary() {
+        let mut samples = Vec::new();
+        for _ in 0..75 {
+            samples.push(([140, 20, 20], 1));
+        }
+        for _ in 0..25 {
+            samples.push(([250, 245, 240], 1));
+        }
+        let rgb = summarize_cell(&samples);
+        assert!(
+            test_luma(rgb) > 200,
+            "25% highlight cluster should win on red field, got {rgb:?}"
         );
     }
 }
