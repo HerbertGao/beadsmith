@@ -24,14 +24,16 @@ enum ForegroundSegmentation {
         let instances = observation.allInstances
         guard !instances.isEmpty else { throw Error.noSubject }
 
-        let masked = try observation.generateMaskedImage(
+        let maskedBuffer = try observation.generateMaskedImage(
             ofInstances: instances,
             from: handler,
             croppedToInstancesExtent: false
         )
 
+        let ciImage = CIImage(cvPixelBuffer: maskedBuffer)
         let context = CIContext(options: nil)
-        guard let outCg = context.createCGImage(masked, from: masked.extent) else {
+        let extent = ciImage.extent.isInfinite ? CGRect(x: 0, y: 0, width: cgImage.width, height: cgImage.height) : ciImage.extent
+        guard let outCg = context.createCGImage(ciImage, from: extent) else {
             throw Error.visionFailed("Couldn't render mask")
         }
         return UIImage(cgImage: outCg, scale: 1, orientation: .up)
