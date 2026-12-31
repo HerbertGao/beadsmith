@@ -60,7 +60,7 @@ const DOMINANT_LUMA_TRIM: u32 = 26;
 const OUTLINE_MIN_PERMILLE: u32 = 200;
 const OUTLINE_PRIO_FLOOR: u32 = 112;
 const OUTLINE_LUMA_DELTA: u32 = 28;
-/// Secondary detail cluster must be ≤ this share of the dominant cluster's mass.
+/// Secondary must be ≤ this share of the dominant mass when flipping bright glyphs or highlights.
 const SECONDARY_MAX_DOM_SHARE_PERMILLE: u32 = 720;
 
 /// Upper weighted median (deterministic tie: first channel value that crosses half mass).
@@ -259,18 +259,18 @@ fn summarize_cell(samples: &[CellSample]) -> [u8; 3] {
         if mass == 0 || mass >= dom_w {
             continue;
         }
-        if mass.saturating_mul(1000) > dom_w.saturating_mul(SECONDARY_MAX_DOM_SHARE_PERMILLE as u64)
-        {
-            continue;
-        }
         let set: std::collections::BTreeSet<u32> = keys.into_iter().collect();
         let rgb = median_for_cluster(samples, &set);
         if rgb_dist_sq(rgb, base) < DETAIL_CONTRAST_DIST_SQ {
             continue;
         }
         let lu = luma(rgb);
+        let bright_glyph = base_luma > 240;
+        let line_share_ok = !bright_glyph
+            || mass.saturating_mul(1000)
+                <= dom_w.saturating_mul(SECONDARY_MAX_DOM_SHARE_PERMILLE as u64);
         if base_luma > lu + LINE_LUMA_BELOW
-            && base_luma >= 55
+            && line_share_ok
             && meets_permille(mass, total_weight, LINE_MIN_PERMILLE)
         {
             let replace = match best_line {
@@ -283,7 +283,9 @@ fn summarize_cell(samples: &[CellSample]) -> [u8; 3] {
                 best_line = Some((rgb, mass));
             }
         } else if lu > base_luma + HIGHLIGHT_LUMA_ABOVE
-            && base_luma <= 200
+            && base_luma >= 55
+            && mass.saturating_mul(1000)
+                <= dom_w.saturating_mul(SECONDARY_MAX_DOM_SHARE_PERMILLE as u64)
             && meets_permille(mass, total_weight, HIGHLIGHT_MIN_PERMILLE)
         {
             let replace = match best_hi {
@@ -343,14 +345,23 @@ fn cell_bounds(
 fn sample_weight(x: u32, y: u32, x0: u32, y0: u32, x1: u32, y1: u32) -> u32 {
     let w = x1.saturating_sub(x0).max(1);
     let h = y1.saturating_sub(y0).max(1);
-    if w <= 1 && h <= 1 {
-        return 2;
-    }
     let lx = x.saturating_sub(x0);
     let ly = y.saturating_sub(y0);
-    // Inner half of the source cell (by area): down-weight border bleed.
-    let in_center_x = lx * 4 >= w && lx * 4 < w * 3;
-    let in_center_y = ly * 4 >= h && ly * 4 < h * 3;
+    // Inner half of the source cell, centered (avoids side bias on 2–3px cells).
+    let in_center_x = if w <= 2 {
+        true
+    } else {
+        let inner_w = w / 2;
+        let x_start = (w - inner_w) / 2;
+        lx >= x_start && lx < x_start + inner_w
+    };
+    let in_center_y = if h <= 2 {
+        true
+    } else {
+        let inner_h = h / 2;
+        let y_start = (h - inner_h) / 2;
+        ly >= y_start && ly < y_start + inner_h
+    };
     if in_center_x && in_center_y {
         2
     } else {
@@ -566,6 +577,29 @@ mod tests {
             test_luma(rgb) < 40,
             "ink-dominant cell should stay dark, got {rgb:?}"
         );
+    }
+
+    #[test]
+    fn near_majority_ink_line_still_wins_without_highlight_share_cap() {
+        let mut samples = Vec::new();
+        for _ in 0..52 {
+            samples.push(([240, 200, 180], 1, 0));
+        }
+        for _ in 0..48 {
+            samples.push(([8, 8, 8], 1, 0));
+        }
+        let rgb = summarize_cell(&samples);
+        assert!(
+            test_luma(rgb) < 40,
+            "coherent ink near parity with fill should still paint, got {rgb:?}"
+        );
+    }
+
+    #[test]
+    fn sample_weight_is_symmetric_in_two_pixel_cell() {
+        let (x0, y0, x1, y1) = (0u32, 0, 2, 1);
+        assert_eq!(sample_weight(0, 0, x0, y0, x1, y1), 2);
+        assert_eq!(sample_weight(1, 0, x0, y0, x1, y1), 2);
     }
 
     #[test]
