@@ -220,6 +220,57 @@ extension Color {
     }
 }
 
+/// Labeled numeric row with a hidden-label `Stepper` (+/−), matching border-ring controls on the result screen.
+struct BeadNumericStepperRow: View {
+    let title: String
+    var helper: String? = nil
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    var onCommit: ((Int) -> Void)? = nil
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(BeadColors.textPrimary)
+                if let helper, !helper.isEmpty {
+                    Text(helper)
+                        .font(.caption)
+                        .foregroundStyle(BeadColors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            Text("\(value)")
+                .font(.title3.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(BeadColors.textPrimary)
+                .frame(minWidth: 28, alignment: .trailing)
+            Stepper(
+                value: Binding(
+                    get: { value },
+                    set: { newVal in
+                        let clamped = min(range.upperBound, max(range.lowerBound, newVal))
+                        value = clamped
+                        onCommit?(clamped)
+                    }
+                ),
+                in: range
+            ) {
+                EmptyView()
+            }
+            .labelsHidden()
+        }
+        .padding(12)
+        .background(BeadColors.chipIdle, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(BeadColors.border, lineWidth: 1)
+        }
+    }
+}
+
 struct BeadColorDot: View {
     let hex: String
     var diameter: CGFloat = 20
