@@ -60,6 +60,8 @@ const DOMINANT_LUMA_TRIM: u32 = 26;
 const OUTLINE_MIN_PERMILLE: u32 = 200;
 const OUTLINE_PRIO_FLOOR: u32 = 112;
 const OUTLINE_LUMA_DELTA: u32 = 28;
+/// Secondary detail cluster must be ≤ this share of the dominant cluster's mass.
+const SECONDARY_MAX_DOM_SHARE_PERMILLE: u32 = 720;
 
 /// Upper weighted median (deterministic tie: first channel value that crosses half mass).
 fn weighted_median(values: &[(u8, u64)]) -> u8 {
@@ -257,13 +259,20 @@ fn summarize_cell(samples: &[CellSample]) -> [u8; 3] {
         if mass == 0 || mass >= dom_w {
             continue;
         }
+        if mass.saturating_mul(1000)
+            > dom_w.saturating_mul(SECONDARY_MAX_DOM_SHARE_PERMILLE as u64)
+        {
+            continue;
+        }
         let set: std::collections::BTreeSet<u32> = keys.into_iter().collect();
         let rgb = median_for_cluster(samples, &set);
         if rgb_dist_sq(rgb, base) < DETAIL_CONTRAST_DIST_SQ {
             continue;
         }
         let lu = luma(rgb);
-        if base_luma > lu + LINE_LUMA_BELOW && meets_permille(mass, total_weight, LINE_MIN_PERMILLE)
+        if base_luma > lu + LINE_LUMA_BELOW
+            && base_luma >= 55
+            && meets_permille(mass, total_weight, LINE_MIN_PERMILLE)
         {
             let replace = match best_line {
                 None => true,
@@ -275,6 +284,7 @@ fn summarize_cell(samples: &[CellSample]) -> [u8; 3] {
                 best_line = Some((rgb, mass));
             }
         } else if lu > base_luma + HIGHLIGHT_LUMA_ABOVE
+            && base_luma <= 200
             && meets_permille(mass, total_weight, HIGHLIGHT_MIN_PERMILLE)
         {
             let replace = match best_hi {
@@ -334,12 +344,15 @@ fn cell_bounds(
 fn sample_weight(x: u32, y: u32, x0: u32, y0: u32, x1: u32, y1: u32) -> u32 {
     let w = x1.saturating_sub(x0).max(1);
     let h = y1.saturating_sub(y0).max(1);
-    let cx = (x0 + x1).saturating_sub(1) / 2;
-    let cy = (y0 + y1).saturating_sub(1) / 2;
-    let dx = (x as i32 - cx as i32).unsigned_abs();
-    let dy = (y as i32 - cy as i32).unsigned_abs();
-    let in_center = dx * 2 <= w && dy * 2 <= h;
-    if in_center {
+    if w <= 1 && h <= 1 {
+        return 2;
+    }
+    let lx = x.saturating_sub(x0);
+    let ly = y.saturating_sub(y0);
+    // Inner half of the source cell (by area): down-weight border bleed.
+    let in_center_x = lx * 4 >= w && lx * 4 < w * 3;
+    let in_center_y = ly * 4 >= h && ly * 4 < h * 3;
+    if in_center_x && in_center_y {
         2
     } else {
         1
@@ -537,6 +550,22 @@ mod tests {
         assert!(
             test_luma(rgb) < 40,
             "30% coherent ink cluster should win, got {rgb:?}"
+        );
+    }
+
+    #[test]
+    fn dominant_ink_not_replaced_by_lighter_secondary() {
+        let mut samples = Vec::new();
+        for _ in 0..55 {
+            samples.push(([8, 8, 8], 1, 0));
+        }
+        for _ in 0..45 {
+            samples.push(([250, 250, 250], 1, 0));
+        }
+        let rgb = summarize_cell(&samples);
+        assert!(
+            test_luma(rgb) < 40,
+            "ink-dominant cell should stay dark, got {rgb:?}"
         );
     }
 

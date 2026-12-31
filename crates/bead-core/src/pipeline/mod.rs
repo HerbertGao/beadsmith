@@ -60,7 +60,8 @@ pub struct GenerateOptions {
     /// down to ≤`n` distinct bead colors via [`GreedyReducer`] **after** color
     /// matching; `None` (the default) skips the stage so the matched pattern is
     /// used verbatim (identical to removing the reduction stage under the same
-    /// `opts`).
+    /// `opts`). With [`GeneratorKind::Cartoon`], `None` lets [`generate_pattern`]
+    /// apply a cartoon-specific default cap; pass `Some(n)` or `Some(0)` to override.
     pub max_colors: Option<u32>,
     /// Matcher implementation used for color matching. Defaults to Oklab.
     pub matcher: MatcherKind,
@@ -72,8 +73,9 @@ pub struct GenerateOptions {
     /// Optional connected-component despeckling (see [`crate::cleanup::despeckle`]):
     /// `Some(s)` merges same-color 4-connected components of ≤`s` beads into
     /// their majority neighbor color **after** reduction; `Some(0)` is a legal
-    /// no-op; `None` (the default) skips the stage so the pattern passes through
-    /// verbatim (default output is byte-for-byte unchanged).
+    /// no-op; `None` (the default) skips the stage for staged/gerstner so the
+    /// pattern passes through verbatim. [`GeneratorKind::Cartoon`] applies a
+    /// default threshold when `None`; pass `Some(0)` to skip cleanup.
     pub despeckle: Option<u32>,
 }
 
