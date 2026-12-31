@@ -110,21 +110,25 @@ struct FavoritesView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 0) {
-            ContentUnavailableView {
-                Label(l10n(.favoritesEmptyTitle, prefs: prefs), systemImage: "heart")
-            } description: {
-                Text(l10n(.favoritesEmptySubtitle, prefs: prefs))
+        VStack {
+            Spacer(minLength: 0)
+            VStack(spacing: 12) {
+                ContentUnavailableView {
+                    Label(l10n(.favoritesEmptyTitle, prefs: prefs), systemImage: "heart")
+                } description: {
+                    Text(l10n(.favoritesEmptySubtitle, prefs: prefs))
+                }
+                .fixedSize(horizontal: false, vertical: true)
+
+                Button(l10n(.goCreate, prefs: prefs)) {
+                    app.selectedTab = .create
+                }
+                .buttonStyle(BeadPrimaryButtonStyle())
+                .padding(.horizontal, 28)
             }
-            Button(l10n(.goCreate, prefs: prefs)) {
-                app.selectedTab = .create
-            }
-            .buttonStyle(BeadPrimaryButtonStyle())
-            .padding(.horizontal, 28)
-            .padding(.top, 4)
+            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding()
     }
 
     private func projectCard(_ project: ProjectSummary) -> some View {
