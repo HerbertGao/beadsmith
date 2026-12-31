@@ -1176,8 +1176,7 @@ mod tests {
             .iter()
             .all(|c| c.is_some_and(|idx| (idx as usize) < palette.colors.len())));
         let staged_grid = image_to_grid(&bytes, w, h, &opts.resize).expect("staged grid");
-        let cartoon_grid =
-            crate::image::image_to_cartoon_grid(&bytes, w, h).expect("cartoon grid");
+        let cartoon_grid = crate::image::image_to_cartoon_grid(&bytes, w, h).expect("cartoon grid");
         assert_ne!(
             staged_grid.pixels, cartoon_grid.pixels,
             "cartoon downsampling must not equal triangle resize on the demo source"
