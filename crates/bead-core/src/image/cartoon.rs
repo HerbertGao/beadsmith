@@ -111,15 +111,19 @@ fn summarize_cell(samples: &[([u8; 3], u32)]) -> [u8; 3] {
         }
     }
 
-    let thr = |permille: u32| total_weight * permille as u64 / 1000;
-    if line_w >= thr(LINE_MIN_PERMILLE) && line_w > 0 {
+    // Integer share test (no floor on threshold): avoids `total*permille/1000 == 0`
+    // on small cells accepting a single contrasting pixel.
+    let meets_permille = |cluster_w: u64, permille: u32| {
+        cluster_w.saturating_mul(1000) >= total_weight.saturating_mul(permille as u64)
+    };
+    if line_w > 0 && meets_permille(line_w, LINE_MIN_PERMILLE) {
         return [
             (line_r / line_w) as u8,
             (line_g / line_w) as u8,
             (line_b / line_w) as u8,
         ];
     }
-    if hi_w >= thr(HIGHLIGHT_MIN_PERMILLE) && hi_w > 0 {
+    if hi_w > 0 && meets_permille(hi_w, HIGHLIGHT_MIN_PERMILLE) {
         return [
             (hi_r / hi_w) as u8,
             (hi_g / hi_w) as u8,
@@ -267,6 +271,17 @@ mod tests {
         }
         let rgb = summarize_cell(&samples);
         assert!(luma(rgb) < 80, "line cluster should win, got {rgb:?}");
+    }
+
+    #[test]
+    fn sparse_line_pixel_does_not_win_without_permille_share() {
+        let mut samples = Vec::new();
+        for _ in 0..49 {
+            samples.push(([240, 200, 180], 1));
+        }
+        samples.push(([10, 10, 10], 1));
+        let rgb = summarize_cell(&samples);
+        assert!(luma(rgb) > 80, "one line pixel must not repaint cell, got {rgb:?}");
     }
 
     #[test]
