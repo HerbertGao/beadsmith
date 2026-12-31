@@ -1,7 +1,12 @@
 //! Engine data models. M2 introduces `PixelGrid`, the raw-RGB intermediate
-//! produced before color matching. M3 adds `BeadPattern { cells: Vec<u16> }`
-//! (row-major palette indices) and maps a `PixelGrid` into it; from then on
-//! `BeadPattern` is the source of truth (AGENTS.md rule 3).
+//! produced before color matching. M3 adds `BeadPattern` (row-major palette
+//! indices, with optional empty cells when the source image carries alpha) and
+//! maps a `PixelGrid` into it; from then on `BeadPattern` is the source of truth
+//! (AGENTS.md rule 3).
+
+mod cells_serde;
+
+pub use cells_serde::EMPTY_ALPHA_THRESHOLD;
 
 /// A fixed-size, row-major grid of raw RGB pixels — one cell per bead, before
 /// color matching. This is the M2 source of truth (pre-matching); it is a
@@ -24,18 +29,26 @@ pub struct PixelGrid {
     pub height: u32,
     /// Row-major raw RGB pixels; `pixels[y * width + x]` is cell `(x, y)`.
     pub pixels: Vec<[u8; 3]>,
+    /// Per-pixel alpha 0–255, same length as `pixels`. An **empty** vector means
+    /// all pixels are fully opaque (legacy / RGB-only grids).
+    pub alphas: Vec<u8>,
+}
+
+impl PixelGrid {
+    /// Alpha at `idx`, or 255 when `alphas` is empty.
+    pub fn alpha_at(&self, idx: usize) -> u8 {
+        self.alphas.get(idx).copied().unwrap_or(255)
+    }
 }
 
 /// The color-matched pattern — the source of truth from M3 onward (AGENTS.md
 /// rule 3 / design D1/D6). Preview (M5), statistics (M4), and exports all
 /// derive from it; nothing is reconstructed from a rendered image.
 ///
-/// Cells are stored row-major: `cells[y * width + x]` is the palette index of
-/// cell `(x, y)`. Each `u16` is an index into the matcher's palette (declared
-/// JSON order, see [`crate::matcher`]). The invariant `cells.len() == width *
-/// height` holds. Length and index arithmetic must be done in `usize` (`width
-/// as usize * height as usize`), never as `u32` multiply/add, to avoid overflow
-/// on large grids.
+/// Cells are stored row-major: `cells[y * width + x]` is `Some(palette index)`
+/// for a bead, or `None` for a transparent / background cell. Each index is into
+/// the matcher's palette (declared JSON order, see [`crate::matcher`]). The
+/// invariant `cells.len() == width * height` holds.
 ///
 /// The invariant is produced by [`crate::matcher::match_pattern`] from a valid
 /// `PixelGrid`. Because the fields are `pub`, an external caller can construct a
@@ -58,8 +71,9 @@ pub struct BeadPattern {
     pub width: u32,
     /// Pattern height in cells.
     pub height: u32,
-    /// Row-major palette indices; `cells[y * width + x]` is cell `(x, y)`.
-    pub cells: Vec<u16>,
+    /// Row-major cells; `None` = empty (no bead).
+    #[serde(serialize_with = "cells_serde::serialize_cells")]
+    pub cells: Vec<Option<u16>>,
 }
 
 impl BeadPattern {
@@ -73,7 +87,13 @@ impl BeadPattern {
             return None;
         }
         let idx = y as usize * self.width as usize + x as usize;
-        self.cells.get(idx).copied()
+        self.cells.get(idx).and_then(|c| *c)
+    }
+
+    /// Whether the cell at row-major `pos` is an explicit empty bead (not a
+    /// malformed/out-of-bounds index — those are not treated as empty).
+    pub fn is_empty_at(&self, pos: usize) -> bool {
+        matches!(self.cells.get(pos), Some(None))
     }
 }
 
@@ -110,7 +130,7 @@ mod tests {
         let pattern = BeadPattern {
             width: 3,
             height: 2,
-            cells: vec![10, 11, 12, 20, 21, 22],
+            cells: vec![Some(10), Some(11), Some(12), Some(20), Some(21), Some(22)],
         };
 
         // in-bounds: cell_at(x, y) == cells[y * width + x]

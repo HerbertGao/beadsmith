@@ -56,6 +56,8 @@ pub struct BeadPatternDto {
     pub width: u32,
     pub height: u32,
     pub cells: Vec<u16>,
+    /// Parallel to `cells`: true where the bead cell is empty (no bead).
+    pub cell_empty: Vec<bool>,
 }
 
 #[derive(uniffi::Record)]
@@ -302,6 +304,7 @@ mod tests {
         )
         .expect("inner");
         assert_eq!(out.pattern.cells, inner.pattern.cells);
+        assert_eq!(out.pattern.cell_empty, inner.pattern.cell_empty);
     }
 
     #[test]

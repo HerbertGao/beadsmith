@@ -16,8 +16,11 @@
 //! `String`. Persisting any of it is the frontend's job.
 
 use crate::cleanup::despeckle;
-use crate::gerstner::{superpixel_assign, GeneratorKind};
-use crate::image::{crop_center, decode_image, image_to_grid, ResizeOptions};
+use crate::gerstner::{superpixel_assign, superpixel_assign_rgba, GeneratorKind};
+use crate::image::{
+    crop_center, crop_center_rgba, decode_dynamic, image_has_transparency, image_to_grid,
+    ResizeOptions,
+};
 use crate::matcher::{
     match_pattern, ColorMatcher, LabMatcher, MatcherKind, OklabMatcher, RgbMatcher,
 };
@@ -153,7 +156,8 @@ pub fn generate_pattern(
     // reducer's fail-fast lands between preprocessing and coloring.
     enum Front {
         Staged(crate::models::PixelGrid),
-        Gerstner(::image::RgbImage),
+        GerstnerRgb(::image::RgbImage),
+        GerstnerRgba(::image::RgbaImage),
     }
     let front = match opts.generator {
         GeneratorKind::Staged => Front::Staged(image_to_grid(
@@ -163,25 +167,38 @@ pub fn generate_pattern(
             &opts.resize,
         )?),
         GeneratorKind::Gerstner => {
-            let decoded = decode_image(image_bytes)?;
-            let cropped = crop_center(&decoded, opts.width, opts.height)?;
-            // Upsampling guard at stage ① (before ② reducer / ③ palette match) so
-            // the spec's error priority holds: a Gerstner target>source
-            // `InvalidImage` precedes `max_colors==0` and `InvalidPalette` (both of
-            // which would otherwise fire first at ②/③). The identical guard inside
-            // `superpixel_assign` stays as defense-in-depth for direct callers.
-            if cropped.width() < opts.width || cropped.height() < opts.height {
-                return Err(BeadError::InvalidImage {
-                    reason: format!(
-                        "Gerstner requires target <= source (S >= 1): target {}x{} exceeds cropped source {}x{}",
-                        opts.width,
-                        opts.height,
-                        cropped.width(),
-                        cropped.height()
-                    ),
-                });
+            let dynamic = decode_dynamic(image_bytes)?;
+            if image_has_transparency(&dynamic) {
+                let rgba = dynamic.into_rgba8();
+                let cropped = crop_center_rgba(&rgba, opts.width, opts.height)?;
+                if cropped.width() < opts.width || cropped.height() < opts.height {
+                    return Err(BeadError::InvalidImage {
+                        reason: format!(
+                            "Gerstner requires target <= source (S >= 1): target {}x{} exceeds cropped source {}x{}",
+                            opts.width,
+                            opts.height,
+                            cropped.width(),
+                            cropped.height()
+                        ),
+                    });
+                }
+                Front::GerstnerRgba(cropped)
+            } else {
+                let decoded = dynamic.into_rgb8();
+                let cropped = crop_center(&decoded, opts.width, opts.height)?;
+                if cropped.width() < opts.width || cropped.height() < opts.height {
+                    return Err(BeadError::InvalidImage {
+                        reason: format!(
+                            "Gerstner requires target <= source (S >= 1): target {}x{} exceeds cropped source {}x{}",
+                            opts.width,
+                            opts.height,
+                            cropped.width(),
+                            cropped.height()
+                        ),
+                    });
+                }
+                Front::GerstnerRgb(cropped)
             }
-            Front::Gerstner(cropped)
         }
     };
     // ② Fail-fast: when reducing, build the reducer AFTER preprocessing and
@@ -204,7 +221,12 @@ pub fn generate_pattern(
             };
             match_pattern(&grid, matcher.as_ref())
         }
-        Front::Gerstner(cropped) => superpixel_assign(&cropped, palette, opts.width, opts.height)?,
+        Front::GerstnerRgb(cropped) => {
+            superpixel_assign(&cropped, palette, opts.width, opts.height)?
+        }
+        Front::GerstnerRgba(cropped) => {
+            superpixel_assign_rgba(&cropped, palette, opts.width, opts.height)?
+        }
     };
     // Optional bead-color reduction runs AFTER matching, on the matched pattern
     // (design D1): `None` leaves the pattern verbatim. Stats/summary/both PNGs
@@ -411,11 +433,10 @@ mod tests {
             assert_eq!(result.pattern.height, h, "matcher {matcher:?}");
             assert_eq!(result.pattern.cells.len() as u32, w * h);
             assert!(
-                result
-                    .pattern
-                    .cells
-                    .iter()
-                    .all(|&idx| (idx as usize) < palette.colors.len()),
+                result.pattern.cells.iter().all(|idx| {
+                    idx.map(|i| (i as usize) < palette.colors.len())
+                        .unwrap_or(true)
+                }),
                 "matcher {matcher:?} must only emit palette indices"
             );
             assert_eq!(total_beads(&result.pattern), w * h);
@@ -518,7 +539,7 @@ mod tests {
                 .pattern
                 .cells
                 .iter()
-                .position(|&c| c as usize == index)
+                .position(|c| matches!(c, Some(v) if *v as usize == index))
                 .expect("a used color's index must appear in cells");
             let cx = (cell_pos as u32) % w;
             let cy = (cell_pos as u32) / w;
@@ -578,16 +599,18 @@ mod tests {
         assert_eq!(obj["width"].as_u64(), Some(w as u64));
         assert_eq!(obj["height"].as_u64(), Some(h as u64));
 
-        // cells is an integer array.
+        // cells: palette indices or null for empty cells (legacy opaque JSON: all integers).
         let cells = obj["cells"].as_array().expect("cells must be an array");
         assert!(
-            cells.iter().all(|c| c.is_u64()),
-            "cells must be an array of integers"
+            cells.iter().all(|c| c.is_u64() || c.is_null()),
+            "cells must be integers or null"
         );
+        assert_eq!(cells.len() as u64, (w * h) as u64);
 
-        // total == cells.len() == Σ stats.count.
+        // total == filled bead count == Σ stats.count.
         let total = obj["total"].as_u64().expect("total must be an integer");
-        assert_eq!(total, cells.len() as u64, "total must equal cells.len()");
+        let filled = cells.iter().filter(|c| c.is_u64()).count() as u64;
+        assert_eq!(total, filled, "total must equal non-null cell count");
         assert_eq!(total, (w * h) as u64);
 
         let stats = obj["stats"].as_array().expect("stats must be an array");
@@ -640,13 +663,15 @@ mod tests {
             assert!(
                 cells.iter().all(|cell| {
                     cell.as_u64()
-                        .is_some_and(|idx| idx < palette.colors.len() as u64)
+                        .is_none_or(|idx| idx < palette.colors.len() as u64)
+                        || cell.is_null()
                 }),
                 "matcher {matcher:?} must emit cells in the selected palette snapshot"
             );
 
             let total = obj["total"].as_u64().expect("total must be an integer");
-            assert_eq!(total, cells.len() as u64, "matcher {matcher:?}");
+            let filled = cells.iter().filter(|c| c.is_u64()).count() as u64;
+            assert_eq!(total, filled, "matcher {matcher:?}");
             assert_eq!(total, (w * h) as u64, "matcher {matcher:?}");
 
             let stats = obj["stats"].as_array().expect("stats must be an array");
@@ -686,7 +711,7 @@ mod tests {
         let pattern = BeadPattern {
             width: 2,
             height: 3,
-            cells: vec![0, 1, 2, 0, 1, 2],
+            cells: vec![Some(0), Some(1), Some(2), Some(0), Some(1), Some(2)],
         };
         let pat_json = serde_json::to_string(&pattern).expect("BeadPattern must serialize");
         let pat_val: serde_json::Value = serde_json::from_str(&pat_json).expect("valid JSON");
@@ -909,8 +934,8 @@ mod tests {
             ..Default::default()
         };
 
-        let distinct = |cells: &[u16]| {
-            let mut v = cells.to_vec();
+        let distinct = |cells: &[Option<u16>]| {
+            let mut v: Vec<u16> = cells.iter().filter_map(|c| *c).collect();
             v.sort_unstable();
             v.dedup();
             v.len()
@@ -954,8 +979,8 @@ mod tests {
 
     // ---- 5.6 ------------------------------------------------------------------
 
-    fn distinct(cells: &[u16]) -> usize {
-        let mut v = cells.to_vec();
+    fn distinct(cells: &[Option<u16>]) -> usize {
+        let mut v: Vec<u16> = cells.iter().filter_map(|c| *c).collect();
         v.sort_unstable();
         v.dedup();
         v.len()

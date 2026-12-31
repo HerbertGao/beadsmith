@@ -170,8 +170,8 @@ impl BeadReducer for GreedyReducer {
         // Usage per palette index. An in-precondition `cells` value is `< n`;
         // an out-of-bounds index panics here (contract violation, design D5).
         let mut usage = vec![0u32; n];
-        for &c in &pattern.cells {
-            usage[c as usize] += 1;
+        for idx in pattern.cells.iter().flatten() {
+            usage[*idx as usize] += 1;
         }
 
         // "In use" = usage > 0. `d` is the distinct bead-color count.
@@ -217,7 +217,11 @@ impl BeadReducer for GreedyReducer {
             d -= 1;
         }
 
-        let cells: Vec<u16> = pattern.cells.iter().map(|&c| rep[c as usize]).collect();
+        let cells: Vec<Option<u16>> = pattern
+            .cells
+            .iter()
+            .map(|c| c.map(|idx| rep[idx as usize]))
+            .collect();
         BeadPattern {
             width: pattern.width,
             height: pattern.height,
@@ -246,8 +250,8 @@ mod reducer_tests {
         }
     }
 
-    fn distinct(cells: &[u16]) -> Vec<u16> {
-        let mut v = cells.to_vec();
+    fn distinct(cells: &[Option<u16>]) -> Vec<u16> {
+        let mut v: Vec<u16> = cells.iter().filter_map(|c| *c).collect();
         v.sort_unstable();
         v.dedup();
         v
@@ -304,7 +308,7 @@ mod reducer_tests {
         let pattern = BeadPattern {
             width: 3,
             height: 2,
-            cells: vec![0, 1, 2, 0, 1, 2],
+            cells: vec![Some(0), Some(1), Some(2), Some(0), Some(1), Some(2)],
         };
         let out = reducer.reduce(&pattern);
         assert_eq!(out.width, 3);
@@ -320,7 +324,7 @@ mod reducer_tests {
         let out_empty = reducer.reduce(&empty);
         assert_eq!(out_empty.width, 0);
         assert_eq!(out_empty.height, 4);
-        assert_eq!(out_empty.cells, Vec::<u16>::new());
+        assert_eq!(out_empty.cells, Vec::<Option<u16>>::new());
     }
 
     // 5.2 — d <= max_colors natural no-op (cell-identical); 1 <= max_colors < d
@@ -337,7 +341,7 @@ mod reducer_tests {
         let pattern = BeadPattern {
             width: 3,
             height: 2,
-            cells: vec![0, 1, 3, 0, 1, 3],
+            cells: vec![Some(0), Some(1), Some(3), Some(0), Some(1), Some(3)],
         };
 
         // max_colors >= d -> cell-identical no-op (d==3).
@@ -375,10 +379,13 @@ mod reducer_tests {
         let pattern = BeadPattern {
             width: 2,
             height: 2,
-            cells: vec![1, 1, 1, 1],
+            cells: vec![Some(1), Some(1), Some(1), Some(1)],
         };
         let r = GreedyReducer::new(&pal, MatcherKind::Oklab, 1).expect("valid");
-        assert_eq!(r.reduce(&pattern).cells, vec![1, 1, 1, 1]);
+        assert_eq!(
+            r.reduce(&pattern).cells,
+            vec![Some(1), Some(1), Some(1), Some(1)]
+        );
     }
 
     // 5.3 — merges only flow between real beads: every output index appeared in
@@ -394,17 +401,29 @@ mod reducer_tests {
         let pattern = BeadPattern {
             width: 7,
             height: 1,
-            cells: vec![0, 0, 0, 1, 2, 2, 3],
+            cells: vec![
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(1),
+                Some(2),
+                Some(2),
+                Some(3),
+            ],
         };
         let input_used = distinct(&pattern.cells);
         let r = GreedyReducer::new(&pal, MatcherKind::Rgb, 2).expect("valid");
         let out = r.reduce(&pattern);
-        for &c in &out.cells {
+        for c in &out.cells {
+            let Some(idx) = c else { continue };
             assert!(
-                input_used.contains(&c),
-                "output index {c} not present in input {input_used:?}"
+                input_used.contains(idx),
+                "output index {idx} not present in input {input_used:?}"
             );
-            assert!((c as usize) < pal.colors.len(), "index {c} out of palette");
+            assert!(
+                (*idx as usize) < pal.colors.len(),
+                "index {idx} out of palette"
+            );
         }
     }
 
@@ -425,11 +444,30 @@ mod reducer_tests {
         let p1 = BeadPattern {
             width: 7,
             height: 1,
-            cells: vec![0, 0, 0, 1, 2, 2, 3],
+            cells: vec![
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(1),
+                Some(2),
+                Some(2),
+                Some(3),
+            ],
         };
         let r1 = GreedyReducer::new(&pal1, MatcherKind::Rgb, 2).expect("valid");
         let out1 = r1.reduce(&p1);
-        assert_eq!(out1.cells, vec![0, 0, 0, 0, 2, 2, 2]);
+        assert_eq!(
+            out1.cells,
+            vec![
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(2),
+                Some(2),
+                Some(2)
+            ]
+        );
         assert_eq!(out1.width, 7);
         assert_eq!(out1.height, 1);
         // determinism: repeated reduce is byte-identical.
@@ -441,11 +479,14 @@ mod reducer_tests {
         let p2 = BeadPattern {
             width: 5,
             height: 1,
-            cells: vec![0, 0, 2, 2, 1],
+            cells: vec![Some(0), Some(0), Some(2), Some(2), Some(1)],
         };
         let r2 = GreedyReducer::new(&pal2, MatcherKind::Rgb, 2).expect("valid");
         let out2 = r2.reduce(&p2);
-        assert_eq!(out2.cells, vec![0, 0, 2, 2, 0]);
+        assert_eq!(
+            out2.cells,
+            vec![Some(0), Some(0), Some(2), Some(2), Some(0)]
+        );
         assert_eq!(r2.reduce(&p2).cells, out2.cells);
     }
 
@@ -462,7 +503,7 @@ mod reducer_tests {
         let pattern = BeadPattern {
             width: 3,
             height: 2,
-            cells: vec![0, 1, 2, 3, 4, 2],
+            cells: vec![Some(0), Some(1), Some(2), Some(3), Some(4), Some(2)],
         };
         for kind in [MatcherKind::Lab, MatcherKind::Oklab] {
             let r = GreedyReducer::new(&pal, kind, 2).expect("valid");
@@ -497,7 +538,17 @@ mod reducer_tests {
         let pattern = BeadPattern {
             width: 3,
             height: 3,
-            cells: vec![0, 0, 1, 1, 2, 2, 3, 3, 4],
+            cells: vec![
+                Some(0),
+                Some(0),
+                Some(1),
+                Some(1),
+                Some(2),
+                Some(2),
+                Some(3),
+                Some(3),
+                Some(4),
+            ],
         };
         let sub = palette_from(&colors[0..4]); // retained, relative order preserved
         let sac_rgb = colors[4].1;
@@ -507,7 +558,7 @@ mod reducer_tests {
             let out = r.reduce(&pattern);
             // sacrifice (index 4) is gone; the cell it occupied now holds the
             // reducer's chosen target.
-            let reducer_target = out.cells[8];
+            let reducer_target = out.cells[8].expect("sacrifice cell must remain filled");
             assert!(reducer_target < 4, "target must be a retained color");
 
             // find_best_match over the sub-palette, same matcher kind.

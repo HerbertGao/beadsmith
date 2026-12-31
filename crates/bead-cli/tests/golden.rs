@@ -224,9 +224,10 @@ fn golden_structure_all_platforms() {
     assert_eq!(result.pattern.height, 20, "pattern height");
     assert_eq!(result.pattern.cells.len(), 320, "cells.len() == 16·20");
     assert_eq!(total_beads(&result.pattern), 320, "total_beads == 320");
-    for &cell in &result.pattern.cells {
+    for cell in &result.pattern.cells {
+        let idx = cell.expect("golden opaque fixture has no empty cells");
         assert!(
-            (cell as usize) < palette.colors.len(),
+            (idx as usize) < palette.colors.len(),
             "every cell index must be < palette.colors.len() ({})",
             palette.colors.len()
         );
@@ -338,9 +339,10 @@ fn gerstner_golden_structure_all_platforms() {
     assert_eq!(result.pattern.height, 20, "Gerstner pattern height");
     assert_eq!(result.pattern.cells.len(), 320, "cells.len() == 16·20");
     assert_eq!(total_beads(&result.pattern), 320, "total_beads == 320");
-    for &cell in &result.pattern.cells {
+    for cell in &result.pattern.cells {
+        let idx = cell.expect("golden opaque fixture has no empty cells");
         assert!(
-            (cell as usize) < palette.colors.len(),
+            (idx as usize) < palette.colors.len(),
             "every Gerstner cell index must be < palette.colors.len() ({})",
             palette.colors.len()
         );
@@ -350,7 +352,7 @@ fn gerstner_golden_structure_all_platforms() {
     // more than one bead color (a single-color board would signal the
     // superpixel/snap collapsed).
     let distinct = {
-        let mut v = result.pattern.cells.clone();
+        let mut v: Vec<u16> = result.pattern.cells.iter().filter_map(|c| *c).collect();
         v.sort_unstable();
         v.dedup();
         v.len()

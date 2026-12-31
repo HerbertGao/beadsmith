@@ -625,13 +625,21 @@ public struct BeadPatternDto: Equatable, Hashable {
     public var width: UInt32
     public var height: UInt32
     public var cells: [UInt16]
+    /**
+     * Parallel to `cells`: true where the bead cell is empty (no bead).
+     */
+    public var cellEmpty: [Bool]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(width: UInt32, height: UInt32, cells: [UInt16]) {
+    public init(width: UInt32, height: UInt32, cells: [UInt16], 
+        /**
+         * Parallel to `cells`: true where the bead cell is empty (no bead).
+         */cellEmpty: [Bool]) {
         self.width = width
         self.height = height
         self.cells = cells
+        self.cellEmpty = cellEmpty
     }
 
     
@@ -652,7 +660,8 @@ public struct FfiConverterTypeBeadPatternDto: FfiConverterRustBuffer {
             try BeadPatternDto(
                 width: FfiConverterUInt32.read(from: &buf), 
                 height: FfiConverterUInt32.read(from: &buf), 
-                cells: FfiConverterSequenceUInt16.read(from: &buf)
+                cells: FfiConverterSequenceUInt16.read(from: &buf), 
+                cellEmpty: FfiConverterSequenceBool.read(from: &buf)
         )
     }
 
@@ -660,6 +669,7 @@ public struct FfiConverterTypeBeadPatternDto: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.width, into: &buf)
         FfiConverterUInt32.write(value.height, into: &buf)
         FfiConverterSequenceUInt16.write(value.cells, into: &buf)
+        FfiConverterSequenceBool.write(value.cellEmpty, into: &buf)
     }
 }
 
@@ -1259,6 +1269,31 @@ fileprivate struct FfiConverterSequenceUInt16: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterUInt16.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceBool: FfiConverterRustBuffer {
+    typealias SwiftType = [Bool]
+
+    public static func write(_ value: [Bool], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterBool.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Bool] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Bool]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterBool.read(from: &buf))
         }
         return seq
     }

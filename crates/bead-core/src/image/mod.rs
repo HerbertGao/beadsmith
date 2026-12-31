@@ -11,10 +11,28 @@
 // so downstream crop/resize see the upright image (see `exif_orientation_applied`).
 
 use ::image::imageops::FilterType;
-use ::image::RgbImage;
+use ::image::{DynamicImage, RgbImage, RgbaImage};
 
-use crate::models::PixelGrid;
+use crate::models::{PixelGrid, EMPTY_ALPHA_THRESHOLD};
 use crate::BeadError;
+
+/// RGB used for palette matching: straight-alpha samples are kept as-is;
+/// premultiplied-on-black samples (all channels ≤ alpha) are unpremultiplied.
+pub(crate) fn rgb_for_alpha_match(r: u8, g: u8, b: u8, a: u8) -> [u8; 3] {
+    if a == 0 {
+        return [0, 0, 0];
+    }
+    if a < 255 && r.max(g).max(b) <= a {
+        let af = a as f32 / 255.0;
+        [
+            ((r as f32 / af).min(255.0)) as u8,
+            ((g as f32 / af).min(255.0)) as u8,
+            ((b as f32 / af).min(255.0)) as u8,
+        ]
+    } else {
+        [r, g, b]
+    }
+}
 
 /// Options controlling how an image is resized into the target grid.
 ///
@@ -37,14 +55,7 @@ impl Default for ResizeOptions {
     }
 }
 
-/// Decodes **and normalizes to RGB8** (drops alpha, downsamples 16-bit). Auto-
-/// sniffs the format from the bytes; PNG / JPEG / WEBP are compiled in.
-///
-/// All color types are funneled through `to_rgb8()`: alpha is dropped (not
-/// flattened), Luma8 maps to `r == g == b`, 16-bit channels are downsampled to
-/// 8-bit, and palette PNGs are expanded to RGB (design D4). Corrupt, truncated,
-/// or not-compiled-in formats return [`BeadError::ImageDecode`] via `#[from]`.
-pub fn decode_image(bytes: &[u8]) -> Result<RgbImage, BeadError> {
+pub(crate) fn decode_dynamic(bytes: &[u8]) -> Result<DynamicImage, BeadError> {
     use ::image::metadata::Orientation;
     use ::image::ImageDecoder;
     use std::io::Cursor;
@@ -58,9 +69,35 @@ pub fn decode_image(bytes: &[u8]) -> Result<RgbImage, BeadError> {
     let mut limits = ::image::Limits::default();
     limits.reserve(decoder.total_bytes())?;
     decoder.set_limits(limits)?;
-    let mut img = ::image::DynamicImage::from_decoder(decoder)?;
+    let mut img = DynamicImage::from_decoder(decoder)?;
     img.apply_orientation(orientation);
-    Ok(img.to_rgb8())
+    Ok(img)
+}
+
+/// True when any pixel has alpha below 255 (needs alpha-aware grid build).
+pub fn image_has_transparency(img: &DynamicImage) -> bool {
+    match img {
+        DynamicImage::ImageRgba8(rgba) => rgba.pixels().any(|p| p.0[3] < 255),
+        DynamicImage::ImageLumaA8(la) => la.pixels().any(|p| p.0[1] < 255),
+        DynamicImage::ImageRgba16(_) | DynamicImage::ImageLumaA16(_) => true,
+        _ => false,
+    }
+}
+
+/// Decodes **and normalizes to RGB8** (drops alpha, downsamples 16-bit). Auto-
+/// sniffs the format from the bytes; PNG / JPEG / WEBP are compiled in.
+///
+/// All color types are funneled through `to_rgb8()`: alpha is dropped (not
+/// flattened), Luma8 maps to `r == g == b`, 16-bit channels are downsampled to
+/// 8-bit, and palette PNGs are expanded to RGB (design D4). Corrupt, truncated,
+/// or not-compiled-in formats return [`BeadError::ImageDecode`] via `#[from]`.
+pub fn decode_image(bytes: &[u8]) -> Result<RgbImage, BeadError> {
+    Ok(decode_dynamic(bytes)?.into_rgb8())
+}
+
+/// Decodes to RGBA8, preserving alpha when present (opaque channels become 255).
+pub fn decode_image_rgba(bytes: &[u8]) -> Result<RgbaImage, BeadError> {
+    Ok(decode_dynamic(bytes)?.into_rgba8())
 }
 
 /// Center-crops `src` to the largest sub-rectangle whose aspect ratio matches
@@ -168,6 +205,20 @@ pub fn crop_center(src: &RgbImage, tw: u32, th: u32) -> Result<RgbImage, BeadErr
     Ok(::image::imageops::crop_imm(src, x, y, crop_w, crop_h).to_image())
 }
 
+/// Center-crop an RGBA source (same geometry as [`crop_center`]).
+pub fn crop_center_rgba(src: &RgbaImage, tw: u32, th: u32) -> Result<RgbaImage, BeadError> {
+    let rgb = DynamicImage::ImageRgba8(src.clone()).into_rgb8();
+    let cropped_rgb = crop_center(&rgb, tw, th)?;
+    // Re-crop the rgba layer with identical offsets.
+    let src_w = src.width();
+    let src_h = src.height();
+    let out_w = cropped_rgb.width();
+    let out_h = cropped_rgb.height();
+    let x = (src_w - out_w) / 2;
+    let y = (src_h - out_h) / 2;
+    Ok(::image::imageops::crop_imm(src, x, y, out_w, out_h).to_image())
+}
+
 /// Resizes `src` to an exact `width × height` `PixelGrid` (aspect ratio is
 /// **not** preserved — callers crop first). Upscaling (target larger than
 /// source) is allowed. Uses [`::image::imageops::resize`] with
@@ -220,6 +271,47 @@ pub fn resize_image(
         width,
         height,
         pixels,
+        alphas: vec![],
+    })
+}
+
+/// Build RGB + alpha per cell from a resized RGBA image (alpha-weighted color).
+fn rgba_to_pixel_grid(
+    src: &RgbaImage,
+    width: u32,
+    height: u32,
+    options: &ResizeOptions,
+) -> Result<PixelGrid, BeadError> {
+    if width == 0 {
+        return Err(BeadError::InvalidImage {
+            reason: "resize target width is 0".to_string(),
+        });
+    }
+    if height == 0 {
+        return Err(BeadError::InvalidImage {
+            reason: "resize target height is 0".to_string(),
+        });
+    }
+    if src.width() == 0 || src.height() == 0 {
+        return Err(BeadError::InvalidImage {
+            reason: "source width is 0".to_string(),
+        });
+    }
+
+    let resized = ::image::imageops::resize(src, width, height, options.filter);
+    let mut pixels = Vec::with_capacity(resized.pixels().len());
+    let mut alphas = Vec::with_capacity(resized.pixels().len());
+    for p in resized.pixels() {
+        let [r, g, b, a] = p.0;
+        alphas.push(a);
+        pixels.push(rgb_for_alpha_match(r, g, b, a));
+    }
+
+    Ok(PixelGrid {
+        width,
+        height,
+        pixels,
+        alphas,
     })
 }
 
@@ -249,10 +341,38 @@ pub fn image_to_grid(
         });
     }
 
-    let decoded = decode_image(bytes)?;
+    let dynamic = decode_dynamic(bytes)?;
+    if image_has_transparency(&dynamic) {
+        let rgba = dynamic.into_rgba8();
+        let cropped = crop_center_rgba(&rgba, width, height)?;
+        return rgba_to_pixel_grid(&cropped, width, height, options);
+    }
+
+    let decoded = dynamic.into_rgb8();
     let cropped = crop_center(&decoded, width, height)?;
     resize_image(&cropped, width, height, options)
 }
+
+/// Decode + crop + resize preserving alpha when the source has transparency.
+pub fn image_to_grid_rgba(
+    bytes: &[u8],
+    width: u32,
+    height: u32,
+    options: &ResizeOptions,
+) -> Result<PixelGrid, BeadError> {
+    image_to_grid(bytes, width, height, options)
+}
+
+/// Returns true if cell average alpha is below [`EMPTY_ALPHA_THRESHOLD`].
+pub fn cell_is_transparent(grid: &PixelGrid, idx: usize) -> bool {
+    grid.alpha_at(idx) < EMPTY_ALPHA_THRESHOLD
+}
+
+#[cfg(test)]
+mod alpha_tests;
+
+#[cfg(test)]
+mod pattern_json_compat_tests;
 
 #[cfg(test)]
 mod tests {
