@@ -156,7 +156,6 @@ struct CropView: View {
             trackedImageData = data
             localImageData = data
             imageBeforeBgRemoval = nil
-            isBackgroundRemoved = false
             aspect = 1.0
             imageLoadFailed = false
             resetFraming()
@@ -195,7 +194,6 @@ struct CropView: View {
                     localImageData = png
                     quarterTurns = 0
                     flipH = false
-                    isBackgroundRemoved = true
                     refreshPreviewImage()
                     BeadHaptics.success()
                 }
@@ -216,7 +214,6 @@ struct CropView: View {
         errorMessage = nil
         localImageData = data
         imageBeforeBgRemoval = nil
-        isBackgroundRemoved = false
         quarterTurns = 0
         flipH = false
         refreshPreviewImage()
