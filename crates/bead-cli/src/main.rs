@@ -38,7 +38,7 @@ enum Command {
         /// Matching strategy: rgb, lab, or oklab.
         #[arg(long, value_enum, default_value = "oklab")]
         matcher: CliMatcher,
-        /// Generation mode: staged (default), cartoon (flat art), or gerstner (photo).
+        /// Generation mode: staged (default) or gerstner (photo).
         #[arg(long, value_enum, default_value = "staged")]
         generator: CliGenerator,
         /// Output directory (created if missing; files are overwritten).
@@ -208,7 +208,6 @@ impl From<CliMatcher> for MatcherKind {
 #[derive(ValueEnum, Debug, Clone, Copy)]
 enum CliGenerator {
     Staged,
-    Cartoon,
     Gerstner,
 }
 
@@ -216,7 +215,6 @@ impl From<CliGenerator> for GeneratorKind {
     fn from(v: CliGenerator) -> Self {
         match v {
             CliGenerator::Staged => Self::Staged,
-            CliGenerator::Cartoon => Self::Cartoon,
             CliGenerator::Gerstner => Self::Gerstner,
         }
     }

@@ -17,7 +17,7 @@ pub mod statistics;
 pub use cleanup::{despeckle, despeckle_with_palette};
 pub use gerstner::GeneratorKind;
 pub use image::{
-    crop_center, decode_image, image_to_cartoon_grid, image_to_grid, resize_image, ResizeOptions,
+    crop_center, decode_image, image_to_grid, resize_image, ResizeOptions,
 };
 pub use matcher::{match_pattern, ColorMatcher, MatcherKind, OklabMatcher, RgbMatcher};
 pub use models::{BeadPattern, ColorStat, PixelGrid};
