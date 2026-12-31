@@ -214,7 +214,15 @@ mod tests {
         let grid = BeadPattern {
             width: 7,
             height: 1,
-            cells: vec![Some(0), Some(1), Some(2), Some(2), Some(2), Some(3), Some(3)],
+            cells: vec![
+                Some(0),
+                Some(1),
+                Some(2),
+                Some(2),
+                Some(2),
+                Some(3),
+                Some(3),
+            ],
         };
 
         let stats = count_colors(&grid, &palette);

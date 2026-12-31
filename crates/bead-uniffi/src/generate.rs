@@ -42,11 +42,7 @@ fn map_result(result: GenerateResult, pattern_json: String) -> GenerateOutputDto
         pattern: BeadPatternDto {
             width: pattern.width,
             height: pattern.height,
-            cells: pattern
-                .cells
-                .iter()
-                .map(|c| c.unwrap_or(0))
-                .collect(),
+            cells: pattern.cells.iter().map(|c| c.unwrap_or(0)).collect(),
             cell_empty: pattern.cells.iter().map(|c| c.is_none()).collect(),
         },
         stats: stats

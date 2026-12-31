@@ -17,7 +17,7 @@
 //! `image` module and fail to compile) — same convention as the `image` module.
 
 use ::image::codecs::png::{CompressionType, FilterType as PngFilterType, PngEncoder};
-use ::image::{Rgba, RgbaImage, Rgb, RgbImage};
+use ::image::{Rgb, RgbImage, Rgba, RgbaImage};
 
 use crate::models::BeadPattern;
 use crate::palette::Palette;
@@ -128,10 +128,34 @@ fn cell_empty(grid: &BeadPattern, pos: usize) -> bool {
 // preview (D4 / D7)
 // ----------------------------------------------------------------------------
 
-/// Paint a no-coordinate preview: each cell is a `cell × cell` solid square at
-/// row-major position `pos = y*width + x`, colored via [`cell_rgb`]. Dimensions
-/// are already validated by [`render_preview`].
-fn paint_preview(grid: &BeadPattern, palette: &Palette, cell: u32) -> RgbaImage {
+fn pattern_has_empty_cells(grid: &BeadPattern) -> bool {
+    grid.cells.iter().any(Option::is_none)
+}
+
+/// Opaque-board preview (RGB8) — byte-stable with pre-alpha golden fixtures.
+fn paint_preview_opaque(grid: &BeadPattern, palette: &Palette, cell: u32) -> RgbImage {
+    let w = grid.width;
+    let h = grid.height;
+    let mut img = RgbImage::new(w * cell, h * cell);
+    let wu = w as usize;
+    for y in 0..h {
+        for x in 0..w {
+            let pos = y as usize * wu + x as usize;
+            let rgb = Rgb(cell_rgb(grid, palette, pos));
+            let px0 = x * cell;
+            let py0 = y * cell;
+            for dy in 0..cell {
+                for dx in 0..cell {
+                    img.put_pixel(px0 + dx, py0 + dy, rgb);
+                }
+            }
+        }
+    }
+    img
+}
+
+/// Paint a no-coordinate preview with transparency for empty cells.
+fn paint_preview_rgba(grid: &BeadPattern, palette: &Palette, cell: u32) -> RgbaImage {
     let w = grid.width;
     let h = grid.height;
     let mut img = RgbaImage::new(w * cell, h * cell);
@@ -222,7 +246,11 @@ pub fn render_preview(
     // Full geometry + buffer guard (u128, strict order) before any allocation.
     preview_dims_checked(grid.width, grid.height, opts.cell_size)?;
 
-    encode_png_rgba(&paint_preview(grid, palette, opts.cell_size))
+    if pattern_has_empty_cells(grid) {
+        encode_png_rgba(&paint_preview_rgba(grid, palette, opts.cell_size))
+    } else {
+        encode_png(&paint_preview_opaque(grid, palette, opts.cell_size))
+    }
 }
 
 // ----------------------------------------------------------------------------
@@ -592,6 +620,9 @@ pub fn render_grid(
 // not from the implementation's behavior. PNG bytes are decoded back via
 // `::image::load_from_memory(..).to_rgb8()` and pixels are asserted.
 // ----------------------------------------------------------------------------
+#[cfg(test)]
+mod preview_opaque_golden_tests;
+
 #[cfg(test)]
 mod tests {
     use super::*;

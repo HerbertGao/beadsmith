@@ -476,10 +476,7 @@ mod tests {
             pattern.cells[3],
             Some(matcher.find_best_match(grid.pixels[3]))
         );
-        assert_eq!(
-            pattern.cells,
-            vec![Some(0), Some(1), Some(0), Some(1)]
-        );
+        assert_eq!(pattern.cells, vec![Some(0), Some(1), Some(0), Some(1)]);
 
         // degenerate grid: width == 0 (empty pixels under the precondition) ->
         // cells.len() == 0, no panic.

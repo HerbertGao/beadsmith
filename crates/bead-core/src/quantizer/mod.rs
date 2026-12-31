@@ -401,7 +401,15 @@ mod reducer_tests {
         let pattern = BeadPattern {
             width: 7,
             height: 1,
-            cells: vec![Some(0), Some(0), Some(0), Some(1), Some(2), Some(2), Some(3)],
+            cells: vec![
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(1),
+                Some(2),
+                Some(2),
+                Some(3),
+            ],
         };
         let input_used = distinct(&pattern.cells);
         let r = GreedyReducer::new(&pal, MatcherKind::Rgb, 2).expect("valid");
@@ -436,7 +444,15 @@ mod reducer_tests {
         let p1 = BeadPattern {
             width: 7,
             height: 1,
-            cells: vec![Some(0), Some(0), Some(0), Some(1), Some(2), Some(2), Some(3)],
+            cells: vec![
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(1),
+                Some(2),
+                Some(2),
+                Some(3),
+            ],
         };
         let r1 = GreedyReducer::new(&pal1, MatcherKind::Rgb, 2).expect("valid");
         let out1 = r1.reduce(&p1);
@@ -522,7 +538,17 @@ mod reducer_tests {
         let pattern = BeadPattern {
             width: 3,
             height: 3,
-            cells: vec![Some(0), Some(0), Some(1), Some(1), Some(2), Some(2), Some(3), Some(3), Some(4)],
+            cells: vec![
+                Some(0),
+                Some(0),
+                Some(1),
+                Some(1),
+                Some(2),
+                Some(2),
+                Some(3),
+                Some(3),
+                Some(4),
+            ],
         };
         let sub = palette_from(&colors[0..4]); // retained, relative order preserved
         let sac_rgb = colors[4].1;

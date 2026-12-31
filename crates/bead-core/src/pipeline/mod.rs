@@ -18,8 +18,8 @@
 use crate::cleanup::despeckle;
 use crate::gerstner::{superpixel_assign, superpixel_assign_rgba, GeneratorKind};
 use crate::image::{
-    crop_center, crop_center_rgba, decode_dynamic, image_has_transparency,
-    image_to_grid, ResizeOptions,
+    crop_center, crop_center_rgba, decode_dynamic, image_has_transparency, image_to_grid,
+    ResizeOptions,
 };
 use crate::matcher::{
     match_pattern, ColorMatcher, LabMatcher, MatcherKind, OklabMatcher, RgbMatcher,
@@ -602,9 +602,7 @@ mod tests {
         // cells: palette indices or null for empty cells (legacy opaque JSON: all integers).
         let cells = obj["cells"].as_array().expect("cells must be an array");
         assert!(
-            cells
-                .iter()
-                .all(|c| c.is_u64() || c.is_null()),
+            cells.iter().all(|c| c.is_u64() || c.is_null()),
             "cells must be integers or null"
         );
         assert_eq!(cells.len() as u64, (w * h) as u64);
@@ -664,7 +662,8 @@ mod tests {
             let cells = obj["cells"].as_array().expect("cells must be an array");
             assert!(
                 cells.iter().all(|cell| {
-                    cell.as_u64().is_none_or(|idx| idx < palette.colors.len() as u64)
+                    cell.as_u64()
+                        .is_none_or(|idx| idx < palette.colors.len() as u64)
                         || cell.is_null()
                 }),
                 "matcher {matcher:?} must emit cells in the selected palette snapshot"

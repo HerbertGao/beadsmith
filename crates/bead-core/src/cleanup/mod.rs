@@ -234,7 +234,17 @@ mod tests {
         let pattern = BeadPattern {
             width: 3,
             height: 3,
-            cells: vec![Some(0), Some(0), Some(0), Some(0), Some(1), Some(0), Some(0), Some(0), Some(0)],
+            cells: vec![
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(1),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+            ],
         };
         let out = despeckle(&pattern, 1);
         assert_eq!(out.width, 3);
@@ -254,10 +264,10 @@ mod tests {
             ]
         );
         // No invented color: every output value already existed in the input.
-        assert!(out.cells.iter().all(|c| {
-            c.map(|v| pattern.cells.contains(&Some(v)))
-                .unwrap_or(true)
-        }));
+        assert!(out
+            .cells
+            .iter()
+            .all(|c| { c.map(|v| pattern.cells.contains(&Some(v))).unwrap_or(true) }));
     }
 
     // 5.2 — a component larger than the threshold is left untouched.
@@ -268,7 +278,17 @@ mod tests {
         let pattern = BeadPattern {
             width: 3,
             height: 3,
-            cells: vec![Some(1), Some(1), Some(0), Some(0), Some(0), Some(0), Some(0), Some(0), Some(0)],
+            cells: vec![
+                Some(1),
+                Some(1),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+            ],
         };
         let out = despeckle(&pattern, 1);
         assert_eq!(out.cells, pattern.cells);
@@ -284,7 +304,17 @@ mod tests {
         let pattern = BeadPattern {
             width: 3,
             height: 3,
-            cells: vec![Some(1), Some(1), Some(2), Some(1), Some(0), Some(2), Some(1), Some(2), Some(2)],
+            cells: vec![
+                Some(1),
+                Some(1),
+                Some(2),
+                Some(1),
+                Some(0),
+                Some(2),
+                Some(1),
+                Some(2),
+                Some(2),
+            ],
         };
         let out = despeckle(&pattern, 1);
         assert_eq!(
@@ -358,7 +388,17 @@ mod tests {
         let pattern = BeadPattern {
             width: 3,
             height: 3,
-            cells: vec![Some(0), Some(0), Some(0), Some(0), Some(1), Some(0), Some(0), Some(0), Some(0)],
+            cells: vec![
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(1),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+            ],
         };
         assert_eq!(despeckle(&pattern, 0).cells, pattern.cells);
     }
@@ -389,10 +429,7 @@ mod tests {
             ],
         };
         let row_major = despeckle(&pattern, 1);
-        assert_eq!(
-            row_major.cells,
-            vec![Some(0); 12]
-        );
+        assert_eq!(row_major.cells, vec![Some(0); 12]);
 
         // Column-major scan == transpose → despeckle → transpose back.
         let col_major = transpose(&despeckle(&transpose(&pattern), 1));

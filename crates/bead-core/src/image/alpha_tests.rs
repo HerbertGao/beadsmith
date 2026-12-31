@@ -54,7 +54,10 @@ fn opaque_rgb_png_matches_legacy_grid_path() {
     let a = image_to_grid(&png, 2, 2, &ResizeOptions::default()).unwrap();
     let b = image_to_grid(&png, 2, 2, &ResizeOptions::default()).unwrap();
     assert_eq!(a, b);
-    assert!(a.alphas.is_empty(), "fully opaque PNG keeps legacy empty alphas vec");
+    assert!(
+        a.alphas.is_empty(),
+        "fully opaque PNG keeps legacy empty alphas vec"
+    );
 }
 
 #[test]
@@ -96,12 +99,7 @@ fn all_transparent_image_is_all_empty_cells() {
 fn premultiplied_transparent_black_unpremultiplies_for_matching() {
     // Single opaque-looking red bead on transparent black (0,0,0,0).
     let png = rgba_png(
-        &[
-            (0, 0, 0, 0),
-            (128, 0, 0, 128),
-            (0, 0, 0, 0),
-            (0, 0, 0, 0),
-        ],
+        &[(0, 0, 0, 0), (128, 0, 0, 128), (0, 0, 0, 0), (0, 0, 0, 0)],
         2,
         2,
     );

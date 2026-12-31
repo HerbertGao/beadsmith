@@ -3,7 +3,7 @@
 use crate::models::BeadPattern;
 use crate::pipeline::{pattern_json, GenerateResult};
 use crate::statistics::{count_colors, total_beads};
-use crate::{GenerateOptions, generate_pattern, load_palette};
+use crate::{generate_pattern, load_palette, GenerateOptions};
 
 #[test]
 fn opaque_pattern_json_cells_stay_integer_array() {
@@ -12,7 +12,10 @@ fn opaque_pattern_json_cells_stay_integer_array() {
     let img = ::image::RgbImage::from_pixel(4, 4, ::image::Rgb([200, 10, 10]));
     let mut png = Vec::new();
     ::image::DynamicImage::ImageRgb8(img)
-        .write_to(&mut std::io::Cursor::new(&mut png), ::image::ImageFormat::Png)
+        .write_to(
+            &mut std::io::Cursor::new(&mut png),
+            ::image::ImageFormat::Png,
+        )
         .unwrap();
     let opts = GenerateOptions {
         width: 2,
@@ -24,7 +27,10 @@ fn opaque_pattern_json_cells_stay_integer_array() {
     let v: serde_json::Value = serde_json::from_str(&json).unwrap();
     let cells = v["cells"].as_array().unwrap();
     assert!(cells.iter().all(|c| c.is_u64()));
-    assert_eq!(v["total"].as_u64().unwrap(), total_beads(&result.pattern) as u64);
+    assert_eq!(
+        v["total"].as_u64().unwrap(),
+        total_beads(&result.pattern) as u64
+    );
     let stat_sum: u64 = count_colors(&result.pattern, &palette)
         .iter()
         .map(|s| s.count as u64)

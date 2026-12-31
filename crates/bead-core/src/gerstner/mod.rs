@@ -468,12 +468,10 @@ mod tests {
         let pat = superpixel_assign(&img, &palette, w, h).expect("must generate");
         assert_eq!(pat.cells.len() as u32, w * h);
         assert!(
-            pat.cells
-                .iter()
-                .all(|c| {
-                    c.map(|i| (i as usize) < palette.colors.len())
-                        .unwrap_or(true)
-                }),
+            pat.cells.iter().all(|c| {
+                c.map(|i| (i as usize) < palette.colors.len())
+                    .unwrap_or(true)
+            }),
             "no undefined/out-of-board cell after seed drift"
         );
         // Assignment-sensitive: the ramp must resolve to more than one palette
