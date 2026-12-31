@@ -8,34 +8,32 @@ short form, see [AGENTS.md](../AGENTS.md). For build and test commands, see
 
 ```text
 ┌──────────────────┐     ┌──────────────────┐
-│ Flutter App      │     │ SwiftUI iOS App  │
-│ (apps/mobile)    │     │ (apps/ios-native)│
+│ SwiftUI iOS App  │     │ CLI (bead-cli)   │
+│ (apps/ios-native)│     │                  │
 └────────┬─────────┘     └────────┬─────────┘
          │                        │
-         ▼                        ▼
-┌─────────────┐           ┌─────────────┐
-│  bead-ffi   │           │ bead-uniffi │
-│    (FRB)    │           │  (UniFFI)   │
-└──────┬──────┘           └──────┬──────┘
-       │                        │
-       └────────────┬───────────┘
+         ▼                        │ direct
+┌─────────────┐                  │
+│ bead-uniffi │                  │
+│  (UniFFI)   │                  │
+└──────┬──────┘                  │
+       │                         │
+       └────────────┬────────────┘
                     ▼
              ┌─────────────┐
              │  bead-core  │
              └─────────────┘
 ```
 
-The CLI calls `bead-core` directly. Mobile shells call it through `bead-ffi`
-(Flutter) or `bead-uniffi` (native iOS; Android Compose later).
+The CLI calls `bead-core` directly. The iOS shell (and future native Android)
+call it through `bead-uniffi`.
 
 ## Repository layout
 
 ```text
 crates/bead-core/   Engine (no UI, no filesystem I/O)
 crates/bead-cli/    CLI wrapper
-crates/bead-ffi/    Flutter bridge (flutter_rust_bridge)
 crates/bead-uniffi/ Native mobile bridge (UniFFI; shared contract)
-apps/mobile/        Flutter shell (拼豆匠)
 apps/ios-native/    SwiftUI iOS shell (拼豆匠)
 palettes/           Bundled palette JSON
 samples/            Sample inputs
@@ -64,7 +62,7 @@ Per platform / architecture / `image` crate version:
 
 Golden byte-freezing is therefore **canonical on arm64 Linux** (CI
 `ubuntu-24.04-arm`). Other platforms assert float-independent structural
-invariants. Same-device **CLI == FFI** checks complement this on mobile hosts.
+invariants. Same-device **CLI == UniFFI** checks complement this on mobile hosts.
 
 ### Source of truth
 
@@ -148,12 +146,6 @@ pub trait Renderer
 
 Argument parsing, file I/O, and calling `bead-core`. No algorithms.
 
-## bead-ffi
-
-Thin bridge: Dart types ↔ Rust, single `generate_pattern` call path, no
-business logic. DTOs for pattern and stats live in the FFI crate so `bead-core`
-stays unchanged.
-
 ## bead-uniffi
 
 Thin bridge for native mobile: Swift / Kotlin bindings via UniFFI. Holds the
@@ -162,19 +154,14 @@ Thin bridge for native mobile: Swift / Kotlin bindings via UniFFI. Holds the
 Generation still calls only `load_palette`, `generate_pattern`, and
 `pattern_json`.
 
-Native libraries are built via `apps/mobile` scripts (`build-ios.sh`,
-`build-android.sh`; see [apps/mobile/README.md](../apps/mobile/README.md)).
+Native libraries are built via `crates/bead-uniffi/scripts/build-ios.sh` and
+linked from Xcode (`apps/ios-native/scripts/xcode-build-rust.sh`). See
+[apps/ios-native/README.md](../apps/ios-native/README.md).
 
-## Flutter app
+## iOS app
 
-Three layers (MVP):
-
-- **presentation** — screens, routing, widgets
-- **application** — use cases (`GeneratePattern`, `CopySummary`, …)
-- **infrastructure** — `PatternEngine`, palette registry, album/clipboard
-
-No in-app project persistence yet; saving is via album export and copied summary
-text.
+SwiftUI shell: presentation (screens, navigation), local project storage under
+`Documents/projects/`, and calls into generated UniFFI bindings.
 
 ## Errors and performance
 

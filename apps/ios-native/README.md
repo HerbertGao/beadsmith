@@ -1,13 +1,13 @@
 # 拼豆匠 — 原生 iOS（SwiftUI + UniFFI）
 
-SwiftUI 壳应用，通过 **UniFFI** 调用 `crates/bead-uniffi`（内部仍只走 `bead-core::pipeline::generate_pattern`）。与 `apps/mobile` 的 Flutter + FRB 路线并存，直至原生端能力对齐并可上架。
+SwiftUI 壳应用，通过 **UniFFI** 调用 `crates/bead-uniffi`（内部仍只走 `bead-core::pipeline::generate_pattern`）。这是 iOS 上的主客户端；未来 Android 将共用同一 `bead-uniffi` 契约。
 
 主界面为底部 **TabView**：**创作**（选图→裁剪→参数→结果）、**收藏**（本地 `Documents/projects/{id}/` 方案库）、**我的**（关于 / 隐私 / 主题 / 语言）。创作流程全屏时自动隐藏 Tab 栏。
 
 ## 前置条件
 
 - macOS + **Xcode 15+**（部署目标 **iOS 17**；使用 `PhotosPicker`、`NavigationStack`、`ContentUnavailableView` 等 API）
-- 品牌资源在 `Beadsmith/Assets.xcassets`（`AppIcon`、`AccentColor` 珊瑚红、`BrandIcon` 复用 Flutter 拼豆爱心图标）
+- 品牌资源在 `Beadsmith/Assets.xcassets`（`AppIcon`、`AccentColor` 珊瑚红、`BrandIcon`）
 - Rust **stable** 需满足当前 `Cargo.lock`（含 `cargo-platform` 0.3.5 等）；本地请 `rustup update stable`
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen)：`brew install xcodegen`
 - Rust（rustup）及 iOS 目标：
@@ -51,14 +51,15 @@ chmod +x crates/bead-uniffi/scripts/generate-swift.sh
 
 色板 JSON 在构建阶段由 `scripts/copy-palettes.sh` 从仓库根目录 `palettes/` 复制到 App 包内。
 
-## 与 Flutter 应用的关系
+## 与引擎的关系
 
-| 项目 | 桥接 | 状态 |
-|------|------|------|
-| `apps/mobile` | `bead-ffi` + flutter_rust_bridge | 保留，暂不删除 |
-| `apps/ios-native` | `bead-uniffi` | 新主路线（iOS） |
+| 组件 | 角色 |
+|------|------|
+| `bead-core` | 图像→拼豆图案的全部算法 |
+| `bead-uniffi` | Swift 可调用的生成契约与包装 |
+| `apps/ios-native` | UI、本地方案库、相册导出 |
 
-二者共用同一 `bead-core` 引擎与 `palettes/` 数据；设置键名与 Flutter `GenerateSettings` 对齐，便于同机迁移偏好。
+`SettingsStore` 仍读取带 `flutter.` 前缀的 UserDefaults 键，便于从旧版 Flutter 客户端升级时保留偏好。
 
 ## 验收
 

@@ -44,26 +44,19 @@ Read [tests/golden/README.md](../tests/golden/README.md) before changing default
 affect image/color output.
 
 CI runs workspace tests on Ubuntu (including `ubuntu-24.04-arm` for byte-exact
-golden), macOS, and Windows — see
-[.github/workflows/ci.yml](../.github/workflows/ci.yml).
+golden), macOS, and Windows, plus an **ios-native** simulator build on macOS —
+see [.github/workflows/ci.yml](../.github/workflows/ci.yml).
 
-## Mobile app
+## iOS app
 
-Prerequisites and native Rust rebuild steps:
-[apps/mobile/README.md](../apps/mobile/README.md).
+Prerequisites, XcodeGen, Rust iOS cross-compile, and binding regeneration:
+[apps/ios-native/README.md](../apps/ios-native/README.md).
 
-```bash
-cd apps/mobile
-flutter pub get
-flutter analyze
-flutter test
-```
-
-After changing `bead-core` or `bead-ffi`, rebuild native libraries before
-`flutter run` or device integration tests.
+After changing `bead-core` or `bead-uniffi`, rebuild the static library (Xcode
+「Build Rust」script or `crates/bead-uniffi/scripts/build-ios.sh`) before running
+on device or simulator.
 
 ## Store release
 
-App Store / Google Play signing and upload pipelines are **not** configured in
-this repository (Android release builds may still use placeholder signing; see
-mobile README and Gradle config).
+App Store signing and upload pipelines are **not** fully configured in this
+repository. See the ios-native README and Xcode project settings.

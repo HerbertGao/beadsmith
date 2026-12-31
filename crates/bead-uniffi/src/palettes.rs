@@ -1,4 +1,4 @@
-//! Built-in palette registry (display order matches Flutter `palette_registry.dart`).
+//! Built-in palette registry (display order for mobile UI).
 
 use crate::contract::DEFAULT_PALETTE_ID;
 

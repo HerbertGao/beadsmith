@@ -1,4 +1,4 @@
-//! Generation bridge — same contract as `bead-ffi` (AGENTS.md rule 4).
+//! Generation bridge — `pipeline::generate_pattern` only (AGENTS.md rule 4).
 
 use bead_core::pipeline::pattern_json;
 use bead_core::{generate_pattern, load_palette, GenerateOptions, GenerateResult, GeneratorKind};

@@ -1,6 +1,6 @@
 # 原生移动端验收清单（iOS 首发，Android 复用）
 
-与 Flutter `apps/mobile` 主路径能力对齐。每项可在 iOS 手动测，或用 Maestro `maestro/flow.yaml` 做回归。
+主路径能力清单。每项可在 iOS 手动测，或用 Maestro `maestro/flow.yaml` 做回归。
 
 ## 主路径
 
@@ -17,17 +17,15 @@
 - [ ] **统计**：各颜色数量列表
 - [ ] **汇总**：复制 `summary` 到剪贴板
 - [ ] **保存**：`grid_png` 写入相册（需授权）
-- [ ] **设置持久化**：色板/模式/开关/宽度/边框默认值重启后保留（与 Flutter 键名一致）
+- [ ] **设置持久化**：色板/模式/开关/宽度/边框默认值重启后保留（含旧版 `flutter.*` 键迁移）
 
 ## 契约（Rust）
 
-- [ ] `compute_locked_grid_pair` / `compute_presets_for_aspect` 与 Flutter `lockedGridPair` 一致
-- [ ] `generate_pattern` 与 CLI / `bead-ffi` 同参同果（抽样对比）
-- [ ] `list_builtin_palettes` 顺序与 `palette_registry.dart` 一致
+- [ ] `compute_locked_grid_pair` / `compute_presets_for_aspect` 与 UI 预设行为一致
+- [ ] `generate_pattern` 与 CLI 同参同果（抽样对比）
+- [ ] `list_builtin_palettes` 顺序与 `crates/bead-uniffi` 注册表一致
 
-## 未覆盖（本 PR）
+## 未覆盖
 
 - TestFlight / App Store 提交
 - Android Jetpack Compose 客户端
-- 删除 Flutter 工程
-- 与 Flutter 像素级 UI 一致
