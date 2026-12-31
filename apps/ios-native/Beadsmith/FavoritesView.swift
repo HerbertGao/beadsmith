@@ -110,16 +110,20 @@ struct FavoritesView: View {
     }
 
     private var emptyState: some View {
-        ContentUnavailableView {
-            Label(l10n(.favoritesEmptyTitle, prefs: prefs), systemImage: "heart")
-        } description: {
-            Text(l10n(.favoritesEmptySubtitle, prefs: prefs))
-        } actions: {
+        VStack(spacing: 0) {
+            ContentUnavailableView {
+                Label(l10n(.favoritesEmptyTitle, prefs: prefs), systemImage: "heart")
+            } description: {
+                Text(l10n(.favoritesEmptySubtitle, prefs: prefs))
+            }
             Button(l10n(.goCreate, prefs: prefs)) {
                 app.selectedTab = .create
             }
             .buttonStyle(BeadPrimaryButtonStyle())
+            .padding(.horizontal, 28)
+            .padding(.top, 4)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding()
     }
 
