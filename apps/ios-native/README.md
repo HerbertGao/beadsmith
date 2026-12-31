@@ -19,7 +19,7 @@ SwiftUI 壳应用，通过 **UniFFI** 调用 `crates/bead-uniffi`（内部仍只
 
 ```bash
 cd apps/ios-native
-xcodegen generate
+bash scripts/generate-xcodeproj.sh   # xcodegen + iPad plist keys + verify
 open Beadsmith.xcodeproj
 ```
 

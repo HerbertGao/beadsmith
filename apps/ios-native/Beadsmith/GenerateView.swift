@@ -40,9 +40,11 @@ struct GenerateView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 100)
+                .beadReadableContentWidth(maxWidth: 600)
             }
 
             generateBar
+                .beadReadableContentWidth(maxWidth: 600)
         }
         .beadScreenBackground()
         .navigationTitle(l10n(.generateTitle, prefs: prefs))

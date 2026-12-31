@@ -51,6 +51,7 @@ struct HomeView: View {
                 .padding(.horizontal, 28)
                 .padding(.bottom, 36)
             }
+            .beadReadableContentWidth(maxWidth: 520)
         }
         .beadScreenBackground()
         .toolbar(.hidden, for: .navigationBar)
