@@ -287,29 +287,30 @@ pub(crate) fn superpixel_assign(
     })
 }
 
-/// Alpha-composite onto white so transparent pixels do not cluster as black.
-fn rgba_composite_on_white(img: &RgbaImage) -> ::image::RgbImage {
+/// RGB for SLIC: fully transparent → white (not black); partial/ opaque → match RGB.
+fn rgba_for_slic_clustering(img: &RgbaImage) -> ::image::RgbImage {
     use ::image::{Rgb, RgbImage};
     let mut out = RgbImage::new(img.width(), img.height());
     for (x, y, p) in img.enumerate_pixels() {
-        let a = p[3] as f32 / 255.0;
-        let inv = 1.0 - a;
-        let r = (p[0] as f32 * a + 255.0 * inv).round().clamp(0.0, 255.0) as u8;
-        let g = (p[1] as f32 * a + 255.0 * inv).round().clamp(0.0, 255.0) as u8;
-        let b = (p[2] as f32 * a + 255.0 * inv).round().clamp(0.0, 255.0) as u8;
-        out.put_pixel(x, y, Rgb([r, g, b]));
+        let color = if p[3] == 0 {
+            Rgb([255, 255, 255])
+        } else {
+            let [r, g, b] = rgb_for_alpha_match(p[0], p[1], p[2], p[3]);
+            Rgb([r, g, b])
+        };
+        out.put_pixel(x, y, color);
     }
     out
 }
 
-/// Gerstner on RGBA: superpixels on white-composited RGB, then drop low-alpha cells.
+/// Gerstner on RGBA: superpixels on masked RGB, then drop low-alpha cells.
 pub(crate) fn superpixel_assign_rgba(
     img: &RgbaImage,
     palette: &Palette,
     width: u32,
     height: u32,
 ) -> Result<BeadPattern, BeadError> {
-    let rgb = rgba_composite_on_white(img);
+    let rgb = rgba_for_slic_clustering(img);
     let mut pattern = superpixel_assign(&rgb, palette, width, height)?;
     let grid = rgba_to_weighted_grid(img, width, height);
     pattern.cells = pattern
@@ -396,6 +397,28 @@ mod tests {
             ("K", [0, 0, 0]),
             ("W", [255, 255, 255]),
         ])
+    }
+
+    #[test]
+    fn gerstner_rgba_slic_does_not_wash_semi_transparent_foreground() {
+        use ::image::{Rgba, RgbaImage};
+        let mut img = RgbaImage::new(8, 8);
+        for p in img.pixels_mut() {
+            *p = Rgba([0, 0, 0, 0]);
+        }
+        for y in 0..8 {
+            for x in 0..4 {
+                img.put_pixel(x, y, Rgba([255, 0, 0, 200]));
+            }
+        }
+        let palette = palette_from(&[("R", [255, 0, 0]), ("W", [255, 255, 255])]);
+        let pat = superpixel_assign_rgba(&img, &palette, 2, 2).expect("rgba gerstner");
+        let left = [pat.cells[0], pat.cells[2]];
+        assert!(
+            left.iter().all(|c| *c == Some(0)),
+            "filled left column should snap to red, got {:?}",
+            pat.cells
+        );
     }
 
     // 6.1 — same shape: width/height carried over, cells.len() == w*h, every cell
