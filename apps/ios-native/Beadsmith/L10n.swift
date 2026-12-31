@@ -162,6 +162,7 @@ enum L10n {
         case limitColors
         case maxColors
         case despeckle
+        case despeckleCaption
         case despeckleThreshold
         case borderRingsTitle
         case generating
@@ -260,6 +261,8 @@ enum L10n {
             case .limitColors: return "限制颜色数"
             case .maxColors: return "最大颜色数"
             case .despeckle: return "去斑"
+            case .despeckleCaption:
+                return "合并孤立的小块同色区域（四连通）：珠数不超过阈值的区域改为其相邻边票数最多的珠色，不新增颜色。"
             case .despeckleThreshold: return "阈值（豆）"
             case .borderRingsTitle: return "边框圈"
             case .generating: return "生成中…"
@@ -360,6 +363,8 @@ enum L10n {
             case .limitColors: return "Limit colors"
             case .maxColors: return "Max colors"
             case .despeckle: return "Despeckle"
+            case .despeckleCaption:
+                return "Merges small isolated same-color regions (4-connected): regions of at most the threshold become the neighboring color with the most shared edges; never invents a color."
             case .despeckleThreshold: return "Threshold (beads)"
             case .borderRingsTitle: return "Border rings"
             case .generating: return "Generating…"

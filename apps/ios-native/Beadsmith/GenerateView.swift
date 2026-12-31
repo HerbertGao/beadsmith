@@ -4,10 +4,8 @@ import UIKit
 struct GenerateView: View {
     @EnvironmentObject private var app: AppModel
     @EnvironmentObject private var prefs: AppPreferences
-    @State private var widthText = ""
-    @State private var heightText = ""
-    @State private var maxColorsText = ""
-    @State private var despeckleText = ""
+    @State private var gridWidth: UInt32 = 50
+    @State private var gridHeight: UInt32 = 50
     @State private var busy = false
     @State private var errorMessage: String?
     @State private var showPaletteSheet = false
@@ -16,37 +14,39 @@ struct GenerateView: View {
 
     private var aspect: Double { max(app.cropAspect, 0.01) }
 
+    private var gridMin: Int { Int(contractGridMin()) }
+    private var gridMax: Int { Int(contractGridMax()) }
+
     private var beadTotal: Int? {
-        guard let w = UInt32(widthText), let h = UInt32(heightText) else { return nil }
-        return Int(w) * Int(h)
+        Int(gridWidth) * Int(gridHeight)
     }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    cropPreviewCard
-                    if let errorMessage {
-                        Text(errorMessage)
-                            .font(.footnote)
-                            .foregroundStyle(Color.accentColor)
-                            .padding(.horizontal, 4)
-                    }
-                    sizeSection
-                    paletteSection
-                    modeSection
-                    optionsSection
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                cropPreviewCard
+                if let errorMessage {
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 4)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 100)
+                sizeSection
+                paletteSection
+                modeSection
+                optionsSection
             }
-
-            generateBar
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 16)
         }
+        .scrollDismissesKeyboard(.interactively)
         .beadScreenBackground()
         .navigationTitle(l10n(.generateTitle, prefs: prefs))
         .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            generateBar
+        }
         .sheet(isPresented: $showPaletteSheet) {
             PalettePickerSheet(selection: $app.settings.paletteId) {
                 app.persistSettings()
@@ -100,8 +100,8 @@ struct GenerateView: View {
 
     private var sizeSummaryLine: String {
         L10n.sizeDimensionsLine(
-            widthText: widthText,
-            heightText: heightText,
+            widthText: "\(gridWidth)",
+            heightText: "\(gridHeight)",
             totalBeads: beadTotal,
             languageMode: prefs.languageMode
         )
@@ -115,12 +115,32 @@ struct GenerateView: View {
         VStack(alignment: .leading, spacing: 12) {
             sectionTitle(l10n(.sizeSectionTitle, prefs: prefs))
             presetRow()
-            HStack(spacing: 12) {
-                dimensionField(title: l10n(.widthBeads, prefs: prefs), text: $widthText) { onWidthChanged() }
-                dimensionField(title: l10n(.heightBeads, prefs: prefs), text: $heightText) { onHeightChanged() }
+            VStack(spacing: 10) {
+                gridDimensionStepper(title: l10n(.widthBeads, prefs: prefs), valueIsWidth: true)
+                gridDimensionStepper(title: l10n(.heightBeads, prefs: prefs), valueIsWidth: false)
             }
         }
         .beadCard()
+    }
+
+    private func gridDimensionStepper(title: String, valueIsWidth: Bool) -> some View {
+        BeadNumericStepperRow(
+            title: title,
+            value: Binding(
+                get: { valueIsWidth ? Int(gridWidth) : Int(gridHeight) },
+                set: { newVal in
+                    guard !syncingSizeFields else { return }
+                    let pair = computeLockedGridPair(
+                        value: UInt32(newVal),
+                        aspect: aspect,
+                        valueIsWidth: valueIsWidth
+                    )
+                    applyLockedPair(pair, persistWidth: valueIsWidth)
+                    BeadHaptics.light()
+                }
+            ),
+            range: gridMin...gridMax
+        )
     }
 
     private var paletteSection: some View {
@@ -175,27 +195,47 @@ struct GenerateView: View {
                 .tint(Color.accentColor)
                 .onChange(of: app.settings.limitColors) { _, _ in app.persistSettings() }
             if app.settings.limitColors {
-                TextField(l10n(.maxColors, prefs: prefs), text: $maxColorsText)
-                    .keyboardType(.numberPad)
-                    .monospacedDigit()
-                    .padding(12)
-                    .background(BeadColors.chipIdle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .onChange(of: maxColorsText) { _, v in
-                        if let n = UInt32(v) { app.settings.maxColors = n; app.persistSettings() }
-                    }
+                BeadNumericStepperRow(
+                    title: l10n(.maxColors, prefs: prefs),
+                    value: Binding(
+                        get: { Int(app.settings.maxColors) },
+                        set: { newVal in
+                            app.settings.maxColors = UInt32(
+                                min(Self.maxColorsStepperUpper, max(1, newVal))
+                            )
+                            app.persistSettings()
+                            BeadHaptics.light()
+                        }
+                    ),
+                    range: 1...Self.maxColorsStepperUpper
+                )
             }
+
             Toggle(l10n(.despeckle, prefs: prefs), isOn: $app.settings.despeckleOn)
                 .tint(Color.accentColor)
                 .onChange(of: app.settings.despeckleOn) { _, _ in app.persistSettings() }
+
+            Text(l10n(.despeckleCaption, prefs: prefs))
+                .font(.caption)
+                .foregroundStyle(BeadColors.textSecondary)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+
             if app.settings.despeckleOn {
-                TextField(l10n(.despeckleThreshold, prefs: prefs), text: $despeckleText)
-                    .keyboardType(.numberPad)
-                    .monospacedDigit()
-                    .padding(12)
-                    .background(BeadColors.chipIdle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .onChange(of: despeckleText) { _, v in
-                        if let n = UInt32(v) { app.settings.despeckle = n; app.persistSettings() }
-                    }
+                BeadNumericStepperRow(
+                    title: l10n(.despeckleThreshold, prefs: prefs),
+                    value: Binding(
+                        get: { Int(app.settings.despeckle) },
+                        set: { newVal in
+                            app.settings.despeckle = UInt32(
+                                min(Self.despeckleStepperUpper, max(0, newVal))
+                            )
+                            app.persistSettings()
+                            BeadHaptics.light()
+                        }
+                    ),
+                    range: 0...Self.despeckleStepperUpper
+                )
             }
 
             Divider().overlay(BeadColors.border)
@@ -280,40 +320,18 @@ struct GenerateView: View {
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(presets, id: \.width) { p in
-                    let selected = widthText == "\(p.width)" && heightText == "\(p.height)"
+                    let selected = gridWidth == p.width && gridHeight == p.height
                     Button("\(p.width)×\(p.height)") {
                         BeadHaptics.light()
-                        widthText = "\(p.width)"
-                        heightText = "\(p.height)"
-                        app.settings.width = p.width
-                        app.persistSettings()
+                        applyLockedPair(
+                            GridSizeDto(width: p.width, height: p.height),
+                            persistWidth: true
+                        )
                     }
                     .buttonStyle(BeadChipStyle(isSelected: selected))
                 }
             }
         }
-    }
-
-    private func dimensionField(title: String, text: Binding<String>, onCommit: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(BeadColors.textSecondary)
-            TextField(title, text: text)
-                .keyboardType(.numberPad)
-                .monospacedDigit()
-                .font(.title3.weight(.semibold))
-                .multilineTextAlignment(.center)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity)
-                .background(BeadColors.chipIdle, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(BeadColors.border, lineWidth: 1)
-                }
-                .onChange(of: text.wrappedValue) { _, _ in onCommit() }
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private func reloadPaletteSwatch() {
@@ -330,14 +348,18 @@ struct GenerateView: View {
             computeLockedGridPair(value: app.settings.width, aspect: aspect, valueIsWidth: true),
             persistWidth: false
         )
-        maxColorsText = "\(app.settings.maxColors)"
-        despeckleText = "\(app.settings.despeckle)"
+        if app.settings.maxColors < 1 {
+            app.settings.maxColors = 1
+        }
+        if app.settings.despeckle > Self.despeckleStepperUpper {
+            app.settings.despeckle = UInt32(Self.despeckleStepperUpper)
+        }
     }
 
     private func applyLockedPair(_ pair: GridSizeDto, persistWidth: Bool) {
         syncingSizeFields = true
-        widthText = "\(pair.width)"
-        heightText = "\(pair.height)"
+        gridWidth = pair.width
+        gridHeight = pair.height
         Task { @MainActor in
             syncingSizeFields = false
         }
@@ -347,31 +369,16 @@ struct GenerateView: View {
         }
     }
 
-    private func onWidthChanged() {
-        guard !syncingSizeFields, let w = UInt32(widthText) else { return }
-        applyLockedPair(computeLockedGridPair(value: w, aspect: aspect, valueIsWidth: true), persistWidth: true)
-    }
-
-    private func onHeightChanged() {
-        guard !syncingSizeFields, let h = UInt32(heightText) else { return }
-        applyLockedPair(computeLockedGridPair(value: h, aspect: aspect, valueIsWidth: false), persistWidth: false)
-    }
-
     private func runGenerate() async {
         guard let cropped = app.croppedImageData else {
             errorMessage = l10n(.errorNoCrop, prefs: prefs)
             return
         }
-        guard let width = UInt32(widthText), let height = UInt32(heightText) else {
+        let width = gridWidth
+        let height = gridHeight
+        guard width >= contractGridMin(), width <= contractGridMax(),
+              height >= contractGridMin(), height <= contractGridMax() else {
             errorMessage = l10n(.errorInvalidSize, prefs: prefs)
-            return
-        }
-        if app.settings.limitColors && UInt32(maxColorsText) == nil {
-            errorMessage = l10n(.errorMaxColors, prefs: prefs)
-            return
-        }
-        if app.settings.despeckleOn && UInt32(despeckleText) == nil {
-            errorMessage = l10n(.errorDespeckle, prefs: prefs)
             return
         }
         busy = true
@@ -380,8 +387,8 @@ struct GenerateView: View {
         let flowId = app.flowGeneration
         let settings = app.settings
         let paletteId = settings.paletteId
-        let maxField = UInt32(maxColorsText)
-        let despeckleField = UInt32(despeckleText)
+        let maxField: UInt32? = settings.limitColors ? settings.maxColors : nil
+        let despeckleField: UInt32? = settings.despeckleOn ? settings.despeckle : nil
         defer { busy = false }
         do {
             let paletteJson = try PaletteLoader.loadJson(paletteId: paletteId, languageMode: prefs.languageMode)
@@ -412,6 +419,11 @@ struct GenerateView: View {
             errorMessage = error.localizedDescription
         }
     }
+
+    /// UI stepper ceiling for max colors (engine accepts larger u32 when passed from other clients).
+    private static let maxColorsStepperUpper = 512
+    /// Practical despeckle threshold range in the stepper (`0` = engine no-op).
+    private static let despeckleStepperUpper = 64
 }
 
 private struct PalettePickerSheet: View {
