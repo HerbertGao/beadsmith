@@ -106,6 +106,7 @@ bead-core/src/
    ↓
 ① Front end (GeneratorKind):
      Staged  : decode → crop → resize → PixelGrid
+     Cartoon : decode → crop → dominant-color grid → PixelGrid
      Gerstner: decode → crop → superpixel assign
    ↓
 ② Reducer fail-fast (when max_colors set)
@@ -118,8 +119,9 @@ bead-core/src/
    → statistics → preview → grid
 ```
 
-`GeneratorKind::Staged` is the default. `Gerstner` is photo-oriented and
-opt-in; it requires cropped source dimensions ≥ target grid size.
+`GeneratorKind::Staged` is the default. `Cartoon` is flat-art oriented
+(dominant color per cell, line/highlight preservation). `Gerstner` is
+photo-oriented and opt-in; it requires cropped source dimensions ≥ target grid size.
 
 Reduction runs on matched `BeadPattern` cells and only merges **real palette
 beads**. Despeckle is opt-in, default off, and can harm thin lines on flat art.
