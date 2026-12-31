@@ -262,7 +262,7 @@ enum L10n {
             case .maxColors: return "最大颜色数"
             case .despeckle: return "去斑"
             case .despeckleCaption:
-                return "把零散的小色点并入周围最多的颜色，让图纸更干净、更好拼；不超过阈值颗数的小块才会被合并，不会新增颜色。"
+                return "合并零散的小色点，让图纸更干净。"
             case .despeckleThreshold: return "阈值（豆）"
             case .borderRingsTitle: return "边框圈"
             case .generating: return "生成中…"
@@ -364,7 +364,7 @@ enum L10n {
             case .maxColors: return "Max colors"
             case .despeckle: return "Despeckle"
             case .despeckleCaption:
-                return "Merges tiny stray color specks into the surrounding color so the pattern is cleaner and easier to build. Only patches of up to the threshold beads are merged; no new colors are added."
+                return "Merges small stray specks for a cleaner pattern."
             case .despeckleThreshold: return "Threshold (beads)"
             case .borderRingsTitle: return "Border rings"
             case .generating: return "Generating…"
