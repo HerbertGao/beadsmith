@@ -120,19 +120,73 @@ pub(crate) fn superpixel_assign(
 ) -> Result<BeadPattern, BeadError> {
     let big_w = img.width();
     let big_h = img.height();
+    let px_lab: Vec<[f32; 3]> = img.pixels().map(|p| srgb_to_oklab(p.0)).collect();
+    let pixel_weight: Vec<f32> = vec![1.0; px_lab.len()];
+    superpixel_slic(
+        big_w,
+        big_h,
+        palette,
+        width,
+        height,
+        &px_lab,
+        &pixel_weight,
+        None,
+    )
+}
 
-    // Zero-dimension guard. The pipeline's ⓪ guard already rejects zero targets
-    // for pipeline callers; this defends direct `pub(crate)`/test callers and
-    // keeps w*h > 0 so the grids below are non-empty.
+fn cell_source_bounds(
+    i: usize,
+    j: usize,
+    s_x: f32,
+    s_y: f32,
+    big_w: u32,
+    big_h: u32,
+) -> (u32, u32, u32, u32) {
+    let x0 = (i as f32 * s_x) as u32;
+    let y0 = (j as f32 * s_y) as u32;
+    let x1 = (((i + 1) as f32) * s_x).ceil() as u32;
+    let y1 = (((j + 1) as f32) * s_y).ceil() as u32;
+    (x0, y0, x1.min(big_w), y1.min(big_h))
+}
+
+fn max_alpha_pixel_in_cell(
+    px_alpha: &[u8],
+    big_w_us: usize,
+    x0: u32,
+    y0: u32,
+    x1: u32,
+    y1: u32,
+) -> (usize, usize) {
+    let mut best = (x0 as usize, y0 as usize);
+    let mut best_a = px_alpha[best.1 * big_w_us + best.0];
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let a = px_alpha[y as usize * big_w_us + x as usize];
+            if a > best_a {
+                best_a = a;
+                best = (x as usize, y as usize);
+            }
+        }
+    }
+    best
+}
+
+#[allow(clippy::too_many_arguments)]
+fn superpixel_slic(
+    big_w: u32,
+    big_h: u32,
+    palette: &Palette,
+    width: u32,
+    height: u32,
+    px_lab: &[[f32; 3]],
+    pixel_weight: &[f32],
+    px_alpha: Option<&[u8]>,
+) -> Result<BeadPattern, BeadError> {
     if width == 0 || height == 0 {
         return Err(BeadError::InvalidImage {
             reason: "Gerstner target width or height is 0".to_string(),
         });
     }
-    // Upsampling guard: Gerstner requires target ≤ source (S_x, S_y >= 1). A
-    // target larger than the cropped source (S < 1) would collapse many seeds
-    // onto the same pixel and degenerate the window — reject, do NOT enter the
-    // degenerate path (the Staged path is unaffected and may still upscale).
     if big_w < width || big_h < height {
         return Err(BeadError::InvalidImage {
             reason: format!(
@@ -140,10 +194,6 @@ pub(crate) fn superpixel_assign(
             ),
         });
     }
-    // Palette validity is checked AFTER the Gerstner image guards, so a direct
-    // caller passing both an invalid palette and a zero-dim / upsampling target
-    // gets the Gerstner `InvalidImage` first — matching the pipeline's hoisted
-    // priority (image errors precede `InvalidPalette`).
     check_palette_len(palette)?;
 
     let w = width as usize;
@@ -151,58 +201,50 @@ pub(crate) fn superpixel_assign(
     let big_w_us = big_w as usize;
     let big_h_us = big_h as usize;
     let seed_count = w * h;
+    debug_assert_eq!(px_lab.len(), big_w_us * big_h_us);
+    debug_assert_eq!(pixel_weight.len(), big_w_us * big_h_us);
 
-    // Real, per-axis step (f32, NOT rounded). Guard above guarantees S >= 1.
     let s_x = big_w as f32 / width as f32;
     let s_y = big_h as f32 / height as f32;
 
-    // One-time source-pixel Oklab snapshot, row-major (`px_lab[y*W + x]`). Reuses
-    // the crate's canonical srgb_to_oklab (same conversion as the matchers).
-    let px_lab: Vec<[f32; 3]> = img.pixels().map(|p| srgb_to_oklab(p.0)).collect();
-
-    // Seed state, indexed by seed k = j*w + i (row-major, one per cell):
-    //   centroid_lab[k] — Oklab centroid; centroid_pos[k] — ORIGINAL source pixel
-    //   coords (not normalized; the distance normalizes Δ by S later).
     let mut centroid_lab: Vec<[f32; 3]> = vec![[0.0; 3]; seed_count];
     let mut centroid_pos: Vec<[f32; 2]> = vec![[0.0; 2]; seed_count];
 
-    // Round-0 centroid: seed (i,j) center ((i+0.5)S_x,(j+0.5)S_y) → nearest
-    // integer pixel (f32::round, ties away from zero) → clamp to [0,W)×[0,H) →
-    // that pixel's Oklab + its (original) position.
     for j in 0..h {
         for i in 0..w {
             let k = j * w + i;
             let cx = (i as f32 + 0.5) * s_x;
             let cy = (j as f32 + 0.5) * s_y;
-            let px = (cx.round() as i64).clamp(0, big_w as i64 - 1) as usize;
-            let py = (cy.round() as i64).clamp(0, big_h as i64 - 1) as usize;
+            let mut px = (cx.round() as i64).clamp(0, big_w as i64 - 1) as usize;
+            let mut py = (cy.round() as i64).clamp(0, big_h as i64 - 1) as usize;
+            if let Some(alphas) = px_alpha {
+                if alphas[py * big_w_us + px] == 0 {
+                    let (x0, y0, x1, y1) = cell_source_bounds(i, j, s_x, s_y, big_w, big_h);
+                    let (bx, by) = max_alpha_pixel_in_cell(alphas, big_w_us, x0, y0, x1, y1);
+                    if alphas[by * big_w_us + bx] > 0 {
+                        px = bx;
+                        py = by;
+                    }
+                }
+            }
             centroid_lab[k] = px_lab[py * big_w_us + px];
             centroid_pos[k] = [px as f32, py as f32];
         }
     }
 
-    // Assignment buffer (seed index per source pixel), reused each round.
     let mut assign: Vec<usize> = vec![0; big_w_us * big_h_us];
 
     for _round in 0..T {
-        // --- Full assignment (reads the current/previous-round centroid
-        // snapshot; never mutates a centroid mid-pass). ---
         for y in 0..big_h_us {
             for x in 0..big_w_us {
                 let pidx = y * big_w_us + x;
                 let lab = px_lab[pidx];
 
-                // Original-grid home cell (clamped) — fixed, independent of seed
-                // drift, so coverage never fails: the home seed is always a
-                // candidate, so every pixel has >= 1 candidate.
                 let gi = ((x as f32 / s_x).floor() as i64).clamp(0, w as i64 - 1);
                 let gj = ((y as f32 / s_y).floor() as i64).clamp(0, h as i64 - 1);
 
                 let mut best_d = f32::INFINITY;
                 let mut best_k = gj as usize * w + gi as usize;
-                // Iterate dj outer (-1..=1), di inner (-1..=1): candidate seed
-                // indices nk = nj*w+ni are visited in strictly increasing order,
-                // so strict `<` picks the smallest seed index on a tie.
                 for dj in -1i64..=1 {
                     let nj = gj + dj;
                     if nj < 0 || nj >= h as i64 {
@@ -220,9 +262,6 @@ pub(crate) fn superpixel_assign(
                         let db = lab[2] - c[2];
                         let dpx = (x as f32 - centroid_pos[nk][0]) / s_x;
                         let dpy = (y as f32 - centroid_pos[nk][1]) / s_y;
-                        // Distance = ΔOklab² + m²·((Δx/S_x)²+(Δy/S_y)²). Plain f32
-                        // ops, no mul_add. Not sqrt-ed (monotonic; preserves
-                        // argmin).
                         let d = dl * dl + da * da + db * db + M * M * (dpx * dpx + dpy * dpy);
                         if d < best_d {
                             best_d = d;
@@ -234,48 +273,41 @@ pub(crate) fn superpixel_assign(
             }
         }
 
-        // --- Full centroid update (row-major single pass, fixed f32 accumulation
-        // order; Vec-indexed accumulators, no HashMap). Empty clusters keep their
-        // previous centroid. ---
         let mut sum_lab: Vec<[f32; 3]> = vec![[0.0; 3]; seed_count];
         let mut sum_pos: Vec<[f32; 2]> = vec![[0.0; 2]; seed_count];
-        let mut count: Vec<u32> = vec![0; seed_count];
+        let mut weight_sum: Vec<f32> = vec![0.0; seed_count];
         for y in 0..big_h_us {
             for x in 0..big_w_us {
                 let pidx = y * big_w_us + x;
+                let wt = pixel_weight[pidx];
+                if wt <= 0.0 {
+                    continue;
+                }
                 let k = assign[pidx];
                 let lab = px_lab[pidx];
-                sum_lab[k][0] += lab[0];
-                sum_lab[k][1] += lab[1];
-                sum_lab[k][2] += lab[2];
-                sum_pos[k][0] += x as f32;
-                sum_pos[k][1] += y as f32;
-                count[k] += 1;
+                sum_lab[k][0] += lab[0] * wt;
+                sum_lab[k][1] += lab[1] * wt;
+                sum_lab[k][2] += lab[2] * wt;
+                sum_pos[k][0] += x as f32 * wt;
+                sum_pos[k][1] += y as f32 * wt;
+                weight_sum[k] += wt;
             }
         }
         for k in 0..seed_count {
-            let n = count[k];
-            if n > 0 {
-                let nf = n as f32;
-                centroid_lab[k] = [sum_lab[k][0] / nf, sum_lab[k][1] / nf, sum_lab[k][2] / nf];
-                centroid_pos[k] = [sum_pos[k][0] / nf, sum_pos[k][1] / nf];
+            let wf = weight_sum[k];
+            if wf > 0.0 {
+                centroid_lab[k] = [sum_lab[k][0] / wf, sum_lab[k][1] / wf, sum_lab[k][2] / wf];
+                centroid_pos[k] = [sum_pos[k][0] / wf, sum_pos[k][1] / wf];
             }
-            // else: empty cluster keeps its previous-round centroid (unchanged).
         }
     }
 
-    // Palette Oklab snapshot (order-preserving; same conversion + tie rule as
-    // OklabMatcher, but the argmin input is an Oklab centroid, not RGB — so it is
-    // a distinct Oklab-coordinate argmin, not `find_best_match`).
     let pal_lab: Vec<[f32; 3]> = palette
         .colors
         .iter()
         .map(|c| srgb_to_oklab(c.rgb))
         .collect();
 
-    // Each cell's representative color = its cluster's final (round-T) Oklab
-    // centroid → nearest palette color (ΔEok² argmin, strict `<`, lowest index on
-    // a tie). Cells are laid out row-major (k = j*w+i), matching BeadPattern.
     let cells: Vec<Option<u16>> = (0..seed_count)
         .map(|k| Some(oklab_argmin(centroid_lab[k], &pal_lab)))
         .collect();
@@ -287,31 +319,36 @@ pub(crate) fn superpixel_assign(
     })
 }
 
-/// RGB for SLIC: fully transparent → white (not black); partial/ opaque → match RGB.
-fn rgba_for_slic_clustering(img: &RgbaImage) -> ::image::RgbImage {
-    use ::image::{Rgb, RgbImage};
-    let mut out = RgbImage::new(img.width(), img.height());
-    for (x, y, p) in img.enumerate_pixels() {
-        let color = if p[3] == 0 {
-            Rgb([255, 255, 255])
-        } else {
-            let [r, g, b] = rgb_for_alpha_match(p[0], p[1], p[2], p[3]);
-            Rgb([r, g, b])
-        };
-        out.put_pixel(x, y, color);
-    }
-    out
-}
-
-/// Gerstner on RGBA: superpixels on masked RGB, then drop low-alpha cells.
+/// Gerstner on RGBA: alpha-weighted SLIC; fully transparent source pixels skip clustering.
 pub(crate) fn superpixel_assign_rgba(
     img: &RgbaImage,
     palette: &Palette,
     width: u32,
     height: u32,
 ) -> Result<BeadPattern, BeadError> {
-    let rgb = rgba_for_slic_clustering(img);
-    let mut pattern = superpixel_assign(&rgb, palette, width, height)?;
+    let big_w = img.width();
+    let big_h = img.height();
+    let n = (big_w * big_h) as usize;
+    let mut px_lab = Vec::with_capacity(n);
+    let mut pixel_weight = Vec::with_capacity(n);
+    let mut px_alpha = Vec::with_capacity(n);
+    for p in img.pixels() {
+        let [r, g, b, a] = p.0;
+        px_alpha.push(a);
+        pixel_weight.push(a as f32 / 255.0);
+        let [r, g, b] = rgb_for_alpha_match(r, g, b, a);
+        px_lab.push(srgb_to_oklab([r, g, b]));
+    }
+    let mut pattern = superpixel_slic(
+        big_w,
+        big_h,
+        palette,
+        width,
+        height,
+        &px_lab,
+        &pixel_weight,
+        Some(&px_alpha),
+    )?;
     let grid = rgba_to_weighted_grid(img, width, height);
     pattern.cells = pattern
         .cells
@@ -400,7 +437,7 @@ mod tests {
     }
 
     #[test]
-    fn gerstner_rgba_slic_does_not_wash_semi_transparent_foreground() {
+    fn gerstner_rgba_semi_transparent_edge_not_whitewashed() {
         use ::image::{Rgba, RgbaImage};
         let mut img = RgbaImage::new(8, 8);
         for p in img.pixels_mut() {
@@ -408,15 +445,17 @@ mod tests {
         }
         for y in 0..8 {
             for x in 0..4 {
-                img.put_pixel(x, y, Rgba([255, 0, 0, 200]));
+                img.put_pixel(x, y, Rgba([255, 0, 0, 160]));
             }
+            // Anti-aliased edge bead column (still filled, must not snap to white).
+            img.put_pixel(4, y, Rgba([255, 0, 0, 160]));
         }
         let palette = palette_from(&[("R", [255, 0, 0]), ("W", [255, 255, 255])]);
         let pat = superpixel_assign_rgba(&img, &palette, 2, 2).expect("rgba gerstner");
         let left = [pat.cells[0], pat.cells[2]];
         assert!(
             left.iter().all(|c| *c == Some(0)),
-            "filled left column should snap to red, got {:?}",
+            "semi-transparent foreground on transparent bg must stay red, got {:?}",
             pat.cells
         );
     }
