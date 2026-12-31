@@ -117,17 +117,26 @@ struct FavoritesView: View {
     }
 
     private var emptyState: some View {
-        ContentUnavailableView {
-            Label(l10n(.favoritesEmptyTitle, prefs: prefs), systemImage: "heart")
-        } description: {
-            Text(l10n(.favoritesEmptySubtitle, prefs: prefs))
-        } actions: {
-            Button(l10n(.goCreate, prefs: prefs)) {
-                app.selectedTab = .create
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 12) {
+                    ContentUnavailableView {
+                        Label(l10n(.favoritesEmptyTitle, prefs: prefs), systemImage: "heart")
+                    } description: {
+                        Text(l10n(.favoritesEmptySubtitle, prefs: prefs))
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+
+                    Button(l10n(.goCreate, prefs: prefs)) {
+                        app.selectedTab = .create
+                    }
+                    .buttonStyle(BeadPrimaryButtonStyle())
+                    .padding(.horizontal, 28)
+                }
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .center)
             }
-            .buttonStyle(BeadPrimaryButtonStyle())
         }
-        .padding()
     }
 
     private func projectCard(_ project: ProjectSummary) -> some View {
