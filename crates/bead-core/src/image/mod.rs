@@ -16,6 +16,24 @@ use ::image::{DynamicImage, RgbImage, RgbaImage};
 use crate::models::{PixelGrid, EMPTY_ALPHA_THRESHOLD};
 use crate::BeadError;
 
+/// RGB used for palette matching: straight-alpha samples are kept as-is;
+/// premultiplied-on-black samples (all channels ≤ alpha) are unpremultiplied.
+pub(crate) fn rgb_for_alpha_match(r: u8, g: u8, b: u8, a: u8) -> [u8; 3] {
+    if a == 0 {
+        return [0, 0, 0];
+    }
+    if a < 255 && r.max(g).max(b) <= a {
+        let af = a as f32 / 255.0;
+        [
+            ((r as f32 / af).min(255.0)) as u8,
+            ((g as f32 / af).min(255.0)) as u8,
+            ((b as f32 / af).min(255.0)) as u8,
+        ]
+    } else {
+        [r, g, b]
+    }
+}
+
 /// Options controlling how an image is resized into the target grid.
 ///
 /// `filter` is the external `image` crate's [`FilterType`]; it leaks into this
@@ -286,16 +304,7 @@ fn rgba_to_pixel_grid(
     for p in resized.pixels() {
         let [r, g, b, a] = p.0;
         alphas.push(a);
-        if a == 0 {
-            pixels.push([0, 0, 0]);
-            continue;
-        }
-        // Un-premultiply when resampling bled transparent black into RGB.
-        let af = a as f32 / 255.0;
-        let ur = ((r as f32 / af).min(255.0)) as u8;
-        let ug = ((g as f32 / af).min(255.0)) as u8;
-        let ub = ((b as f32 / af).min(255.0)) as u8;
-        pixels.push([ur, ug, ub]);
+        pixels.push(rgb_for_alpha_match(r, g, b, a));
     }
 
     Ok(PixelGrid {

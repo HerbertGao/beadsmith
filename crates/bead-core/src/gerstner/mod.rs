@@ -11,7 +11,7 @@
 //! randomness, no `rayon`, no `HashMap`/`HashSet` iteration-order leak, no
 //! `mul_add`/FMA.
 
-use crate::image::cell_is_transparent;
+use crate::image::{cell_is_transparent, rgb_for_alpha_match};
 use crate::matcher::{check_palette_len, srgb_to_oklab};
 use crate::models::{BeadPattern, PixelGrid};
 use crate::palette::Palette;
@@ -73,19 +73,19 @@ fn rgba_to_weighted_grid(img: &RgbaImage, width: u32, height: u32) -> PixelGrid 
             let mut sum_g = 0f32;
             let mut sum_b = 0f32;
             let mut sum_a = 0f32;
+            let mut sum_alpha_bytes = 0u32;
             let mut count = 0u32;
             for y in y0..y1 {
                 for x in x0..x1 {
                     let p = img.get_pixel(x, y).0;
                     let a = p[3] as f32 / 255.0;
-                    if a <= 0.0 {
-                        continue;
-                    }
-                    sum_r += p[0] as f32 * a;
-                    sum_g += p[1] as f32 * a;
-                    sum_b += p[2] as f32 * a;
-                    sum_a += a;
                     count += 1;
+                    sum_alpha_bytes += p[3] as u32;
+                    let [r, g, b] = rgb_for_alpha_match(p[0], p[1], p[2], p[3]);
+                    sum_r += r as f32 * a;
+                    sum_g += g as f32 * a;
+                    sum_b += b as f32 * a;
+                    sum_a += a;
                 }
             }
             let idx = j * w + i;
@@ -99,7 +99,7 @@ fn rgba_to_weighted_grid(img: &RgbaImage, width: u32, height: u32) -> PixelGrid 
                     (sum_g * inv).min(255.0) as u8,
                     (sum_b * inv).min(255.0) as u8,
                 ];
-                alphas[idx] = (sum_a / count.max(1) as f32 * 255.0).min(255.0) as u8;
+                alphas[idx] = (sum_alpha_bytes as f32 / count.max(1) as f32).min(255.0) as u8;
             }
         }
     }
@@ -287,14 +287,29 @@ pub(crate) fn superpixel_assign(
     })
 }
 
-/// Gerstner on RGBA: superpixels on RGB, then drop cells with low foreground alpha.
+/// Alpha-composite onto white so transparent pixels do not cluster as black.
+fn rgba_composite_on_white(img: &RgbaImage) -> ::image::RgbImage {
+    use ::image::{Rgb, RgbImage};
+    let mut out = RgbImage::new(img.width(), img.height());
+    for (x, y, p) in img.enumerate_pixels() {
+        let a = p[3] as f32 / 255.0;
+        let inv = 1.0 - a;
+        let r = (p[0] as f32 * a + 255.0 * inv).round().clamp(0.0, 255.0) as u8;
+        let g = (p[1] as f32 * a + 255.0 * inv).round().clamp(0.0, 255.0) as u8;
+        let b = (p[2] as f32 * a + 255.0 * inv).round().clamp(0.0, 255.0) as u8;
+        out.put_pixel(x, y, Rgb([r, g, b]));
+    }
+    out
+}
+
+/// Gerstner on RGBA: superpixels on white-composited RGB, then drop low-alpha cells.
 pub(crate) fn superpixel_assign_rgba(
     img: &RgbaImage,
     palette: &Palette,
     width: u32,
     height: u32,
 ) -> Result<BeadPattern, BeadError> {
-    let rgb = ::image::DynamicImage::ImageRgba8(img.clone()).into_rgb8();
+    let rgb = rgba_composite_on_white(img);
     let mut pattern = superpixel_assign(&rgb, palette, width, height)?;
     let grid = rgba_to_weighted_grid(img, width, height);
     pattern.cells = pattern

@@ -96,6 +96,14 @@ fn all_transparent_image_is_all_empty_cells() {
 }
 
 #[test]
+fn straight_alpha_half_opacity_keeps_rgb() {
+    let png = rgba_png(&[(255, 0, 0, 128), (255, 0, 0, 128)], 2, 1);
+    let grid = image_to_grid(&png, 2, 1, &ResizeOptions::default()).unwrap();
+    assert_eq!(grid.pixels[0], [255, 0, 0]);
+    assert_eq!(grid.pixels[1], [255, 0, 0]);
+}
+
+#[test]
 fn premultiplied_transparent_black_unpremultiplies_for_matching() {
     // Single opaque-looking red bead on transparent black (0,0,0,0).
     let png = rgba_png(
