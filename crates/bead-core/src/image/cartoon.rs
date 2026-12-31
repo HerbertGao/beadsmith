@@ -289,7 +289,10 @@ mod tests {
             samples.push(([10, 10, 10], 1));
         }
         let rgb = summarize_cell(&samples);
-        assert!(luma(rgb) > 80, "skin cluster median should win, got {rgb:?}");
+        assert!(
+            luma(rgb) > 80,
+            "skin cluster median should win, got {rgb:?}"
+        );
     }
 
     #[test]
