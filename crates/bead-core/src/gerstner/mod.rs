@@ -93,11 +93,11 @@ fn rgba_to_weighted_grid(img: &RgbaImage, width: u32, height: u32) -> PixelGrid 
                 pixels[idx] = [0, 0, 0];
                 alphas[idx] = 0;
             } else {
-                let inv = 255.0 / sum_a;
+                let inv = 1.0 / sum_a;
                 pixels[idx] = [
-                    (sum_r * inv).min(255.0) as u8,
-                    (sum_g * inv).min(255.0) as u8,
-                    (sum_b * inv).min(255.0) as u8,
+                    (sum_r * inv).round().clamp(0.0, 255.0) as u8,
+                    (sum_g * inv).round().clamp(0.0, 255.0) as u8,
+                    (sum_b * inv).round().clamp(0.0, 255.0) as u8,
                 ];
                 alphas[idx] = (sum_alpha_bytes as f32 / count.max(1) as f32).min(255.0) as u8;
             }
@@ -350,6 +350,11 @@ pub(crate) fn superpixel_assign_rgba(
         Some(&px_alpha),
     )?;
     let grid = rgba_to_weighted_grid(img, width, height);
+    let pal_lab: Vec<[f32; 3]> = palette
+        .colors
+        .iter()
+        .map(|c| srgb_to_oklab(c.rgb))
+        .collect();
     pattern.cells = pattern
         .cells
         .into_iter()
@@ -357,6 +362,8 @@ pub(crate) fn superpixel_assign_rgba(
         .map(|(i, c)| {
             if cell_is_transparent(&grid, i) {
                 None
+            } else if grid.alpha_at(i) < 255 {
+                Some(oklab_argmin(srgb_to_oklab(grid.pixels[i]), &pal_lab))
             } else {
                 c
             }
@@ -434,6 +441,54 @@ mod tests {
             ("K", [0, 0, 0]),
             ("W", [255, 255, 255]),
         ])
+    }
+
+    #[test]
+    fn rgba_to_weighted_grid_weighted_mean_not_saturated_white() {
+        use ::image::{Rgba, RgbaImage};
+        let cream = [245u8, 235, 210];
+        let mut img = RgbaImage::new(4, 4);
+        for p in img.pixels_mut() {
+            *p = Rgba([cream[0], cream[1], cream[2], 200]);
+        }
+        let grid = rgba_to_weighted_grid(&img, 1, 1);
+        assert_ne!(
+            grid.pixels[0],
+            [255, 255, 255],
+            "weighted mean must not clip to white"
+        );
+        assert_eq!(
+            grid.pixels[0], cream,
+            "cream input should average to itself"
+        );
+    }
+
+    #[test]
+    fn gerstner_rgba_edge_cell_uses_grid_not_cyan_fringe() {
+        use ::image::{Rgba, RgbaImage};
+        const CREAM: [u8; 3] = [245, 235, 210];
+        const CYAN: [u8; 3] = [0, 200, 200];
+        let mut img = RgbaImage::new(8, 8);
+        for p in img.pixels_mut() {
+            *p = Rgba([0, 0, 0, 0]);
+        }
+        for y in 0..8 {
+            for x in 0..6 {
+                img.put_pixel(x, y, Rgba([CREAM[0], CREAM[1], CREAM[2], 255]));
+            }
+        }
+        // Low-alpha cyan fringe along the subject edge (Vision-style halo).
+        for y in 0..4 {
+            img.put_pixel(7, y, Rgba([CYAN[0], CYAN[1], CYAN[2], 28]));
+        }
+        let palette = palette_from(&[("CR", CREAM), ("CY", CYAN)]);
+        let pat = superpixel_assign_rgba(&img, &palette, 2, 2).expect("rgba gerstner");
+        assert_eq!(
+            pat.cells[1],
+            Some(0),
+            "edge cell with cream + cyan fringe should match cream, got {:?}",
+            pat.cells
+        );
     }
 
     #[test]
