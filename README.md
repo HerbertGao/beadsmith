@@ -4,8 +4,9 @@ Local-first **pixel bead pattern** generator: turn photos into grid patterns mat
 bead palettes, with previews and per-color bead counts. All processing runs on-device; there
 is no backend or image upload.
 
-The Rust engine (`bead-core`) is the single source of truth. A thin CLI (`bead-cli`) and a
-Flutter mobile app (`apps/mobile`, branded **拼豆匠**) call the same logic through `bead-ffi`.
+The Rust engine (`bead-core`) is the single source of truth. A thin CLI (`bead-cli`) and the
+native iOS app (`apps/ios-native`, branded **拼豆匠**) call the same logic through
+`bead-uniffi` (UniFFI).
 
 ## What you get
 
@@ -19,8 +20,8 @@ Flutter mobile app (`apps/mobile`, branded **拼豆匠**) call the same logic th
 ```text
 crates/bead-core/   Engine library (no UI / no filesystem I/O)
 crates/bead-cli/    Command-line wrapper
-crates/bead-ffi/    Flutter bridge (flutter_rust_bridge)
-apps/mobile/        Flutter iOS + Android app
+crates/bead-uniffi/ Native mobile bridge (UniFFI)
+apps/ios-native/    SwiftUI iOS app (拼豆匠)
 palettes/           Bundled palette JSON (see palettes/README.md)
 samples/            Sample input images
 tests/golden/       Golden fixtures and notes
@@ -31,8 +32,8 @@ tests/golden/       Golden fixtures and notes
 - **Rust** (stable toolchain; CI uses current stable with `Cargo.lock`)
 - **macOS / Linux / Windows** for the CLI and engine tests
 
-For the mobile app, also see [apps/mobile/README.md](apps/mobile/README.md) (Flutter, Xcode,
-Android NDK, and native build scripts).
+For the iOS app, see [apps/ios-native/README.md](apps/ios-native/README.md) (Xcode, XcodeGen,
+and Rust iOS targets).
 
 ## Build
 
@@ -107,30 +108,18 @@ cargo test --locked --workspace --all-features
 ```
 
 Golden tests: see [tests/golden/README.md](tests/golden/README.md). CI runs the workspace
-tests on Ubuntu (including `ubuntu-24.04-arm` for byte-exact golden), macOS, and Windows
+tests on Ubuntu (including `ubuntu-24.04-arm` for byte-exact golden), macOS, and Windows,
+and an **ios-native** simulator build on macOS
 (see [.github/workflows/ci.yml](.github/workflows/ci.yml)).
-
-Mobile:
-
-```bash
-cd apps/mobile
-flutter pub get
-flutter test
-flutter analyze
-```
-
-After changing Rust code used by the app, rebuild native libraries as described in
-`apps/mobile/README.md` before `flutter run` / device tests.
 
 ## Mobile app
 
-End-user flow: pick image → crop → size/options → generate → preview and counts → save or
-copy summary. Details, prerequisites, and platform build steps:
-[apps/mobile/README.md](apps/mobile/README.md).
+End-user flow on iOS: pick image → crop → size/options → generate → preview and counts →
+save or copy summary. Build and run steps:
+[apps/ios-native/README.md](apps/ios-native/README.md).
 
-App Store / Google Play release signing and store upload are **not** set up in this repo yet
-(release builds still use placeholder Android signing; see `docs/development.md` and
-`apps/mobile/README.md`).
+App Store release signing and upload are **not** fully automated in this repo yet; see
+`docs/development.md` and the ios-native README.
 
 ## License
 
