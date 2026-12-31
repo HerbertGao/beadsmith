@@ -145,9 +145,7 @@ struct FavoritesView: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(BeadColors.surfaceElevated)
                 if let uiImage = UIImage(contentsOfFile: project.previewFileURL.path) {
-                    Image(uiImage: uiImage)
-                        .resizable()
-                        .scaledToFill()
+                    BeadTransparentImage(image: uiImage)
                 } else {
                     Image(systemName: "square.grid.3x3")
                         .font(.largeTitle)

@@ -14,6 +14,9 @@ struct CropView: View {
     @State private var errorMessage: String?
     @State private var previewImage: UIImage?
     @State private var trackedImageData: Data?
+    @State private var localImageData: Data?
+    @State private var imageBeforeBgRemoval: Data?
+    @State private var bgRemovalBusy = false
     @State private var imageLoadFailed = false
 
     private let aspectOptions: [(String, Double)] = [
@@ -60,6 +63,33 @@ struct CropView: View {
                         }
                         .padding(.horizontal, 16)
                         .beadReadableContentWidth(maxWidth: 600)
+
+                        HStack(spacing: 10) {
+                            BeadToolButton(
+                                title: l10n(.cropRemoveBackground, prefs: prefs),
+                                systemImage: "person.crop.rectangle"
+                            ) {
+                                removeBackground()
+                            }
+                            .disabled(bgRemovalBusy || previewImage == nil)
+                            if imageBeforeBgRemoval != nil {
+                                BeadToolButton(
+                                    title: l10n(.cropRestoreOriginal, prefs: prefs),
+                                    systemImage: "arrow.uturn.backward"
+                                ) {
+                                    restoreOriginalAfterBgRemoval()
+                                }
+                                .disabled(bgRemovalBusy)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .beadReadableContentWidth(maxWidth: 600)
+
+                        if bgRemovalBusy {
+                            ProgressView(l10n(.cropRemovingBackground, prefs: prefs))
+                                .font(.footnote)
+                                .tint(Color.accentColor)
+                        }
 
                         Spacer(minLength: 0)
                     }
@@ -124,6 +154,9 @@ struct CropView: View {
         }
         if trackedImageData != data {
             trackedImageData = data
+            localImageData = data
+            imageBeforeBgRemoval = nil
+            isBackgroundRemoved = false
             aspect = 1.0
             imageLoadFailed = false
             resetFraming()
@@ -141,8 +174,57 @@ struct CropView: View {
         refreshPreviewImage()
     }
 
+    private func removeBackground() {
+        guard let source = previewImage, !bgRemovalBusy else { return }
+        errorMessage = nil
+        bgRemovalBusy = true
+        Task {
+            defer { Task { @MainActor in bgRemovalBusy = false } }
+            do {
+                let cutout = try await Task.detached(priority: .userInitiated) {
+                    try ForegroundSegmentation.removeBackground(from: source)
+                }.value
+                await MainActor.run {
+                    if imageBeforeBgRemoval == nil {
+                        imageBeforeBgRemoval = source.pngData()
+                    }
+                    guard let png = cutout.pngData() else {
+                        errorMessage = l10n(.cropErrorEncode, prefs: prefs)
+                        return
+                    }
+                    localImageData = png
+                    quarterTurns = 0
+                    flipH = false
+                    isBackgroundRemoved = true
+                    refreshPreviewImage()
+                    BeadHaptics.success()
+                }
+            } catch ForegroundSegmentation.Error.noSubject {
+                await MainActor.run {
+                    errorMessage = l10n(.cropNoSubjectFound, prefs: prefs)
+                }
+            } catch {
+                await MainActor.run {
+                    errorMessage = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func restoreOriginalAfterBgRemoval() {
+        guard let data = imageBeforeBgRemoval else { return }
+        errorMessage = nil
+        localImageData = data
+        imageBeforeBgRemoval = nil
+        isBackgroundRemoved = false
+        quarterTurns = 0
+        flipH = false
+        refreshPreviewImage()
+        BeadHaptics.light()
+    }
+
     private func refreshPreviewImage() {
-        guard let data = app.pickedImageData, let raw = UIImage(data: data) else {
+        guard let data = localImageData ?? app.pickedImageData, let raw = UIImage(data: data) else {
             previewImage = nil
             imageLoadFailed = app.pickedImageData != nil
             return
@@ -209,6 +291,8 @@ private struct CropPreview: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .fill(BeadColors.cropWorkbench)
+                BeadTransparencyCheckerboard(cell: 12)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()

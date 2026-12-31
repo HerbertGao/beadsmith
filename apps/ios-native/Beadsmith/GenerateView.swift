@@ -71,9 +71,7 @@ struct GenerateView: View {
             HStack(spacing: 14) {
                 Group {
                     if let data = app.croppedImageData, let img = UIImage(data: data) {
-                        Image(uiImage: img)
-                            .resizable()
-                            .scaledToFill()
+                        BeadTransparentImage(image: img)
                     } else {
                         BeadColors.chipIdle
                     }
