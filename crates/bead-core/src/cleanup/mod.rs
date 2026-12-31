@@ -73,6 +73,7 @@ pub fn despeckle(pattern: &BeadPattern, min_region: u32) -> BeadPattern {
     // semantics → order-independent).
     let mut out = cells.clone();
     let mut visited = vec![false; n];
+    // Empty cells are never merged or filled.
     // Explicit stack for the flood-fill — no recursion, so no deep-stack risk on
     // a large single-color region.
     let mut stack: Vec<usize> = Vec::new();
@@ -82,7 +83,10 @@ pub fn despeckle(pattern: &BeadPattern, min_region: u32) -> BeadPattern {
         if visited[start] {
             continue;
         }
-        let color = cells[start];
+        let Some(color) = cells[start] else {
+            visited[start] = true;
+            continue;
+        };
 
         // Discover the same-color 4-connected component containing `start`.
         component.clear();
@@ -114,7 +118,7 @@ pub fn despeckle(pattern: &BeadPattern, min_region: u32) -> BeadPattern {
 
         if let Some(target) = majority_neighbor(cells, width, height, color, &component) {
             for &idx in &component {
-                out[idx] = target;
+                out[idx] = Some(target);
             }
         }
         // No differently-colored neighbor → nothing to merge into; leave as-is.
@@ -129,8 +133,14 @@ pub fn despeckle(pattern: &BeadPattern, min_region: u32) -> BeadPattern {
 
 /// Mark `ni` visited and enqueue it when it is unvisited and the same `color`
 /// (4-connected flood-fill step, read from the input snapshot).
-fn push_if(cells: &[u16], visited: &mut [bool], stack: &mut Vec<usize>, ni: usize, color: u16) {
-    if !visited[ni] && cells[ni] == color {
+fn push_if(
+    cells: &[Option<u16>],
+    visited: &mut [bool],
+    stack: &mut Vec<usize>,
+    ni: usize,
+    color: u16,
+) {
+    if !visited[ni] && cells[ni] == Some(color) {
         visited[ni] = true;
         stack.push(ni);
     }
@@ -140,7 +150,7 @@ fn push_if(cells: &[u16], visited: &mut [bool], stack: &mut Vec<usize>, ni: usiz
 /// neighbors and return the winner (most votes; lowest palette index on a tie),
 /// or `None` when the component has no differently-colored neighbor.
 fn majority_neighbor(
-    cells: &[u16],
+    cells: &[Option<u16>],
     width: usize,
     height: usize,
     color: u16,
@@ -181,7 +191,10 @@ fn majority_neighbor(
 
 /// Cast one vote for `nc` when it differs from the component's `color`
 /// (same-color neighbors are inside the component and never vote).
-fn cast_vote(votes: &mut Vec<(u16, u32)>, nc: u16, color: u16) {
+fn cast_vote(votes: &mut Vec<(u16, u32)>, nc: Option<u16>, color: u16) {
+    let Some(nc) = nc else {
+        return;
+    };
     if nc == color {
         return;
     }
@@ -201,7 +214,7 @@ mod tests {
     fn transpose(p: &BeadPattern) -> BeadPattern {
         let w = p.width as usize;
         let h = p.height as usize;
-        let mut cells = vec![0u16; p.cells.len()];
+        let mut cells = vec![None; p.cells.len()];
         for y in 0..h {
             for x in 0..w {
                 cells[x * h + y] = p.cells[y * w + x];
@@ -221,14 +234,30 @@ mod tests {
         let pattern = BeadPattern {
             width: 3,
             height: 3,
-            cells: vec![0, 0, 0, 0, 1, 0, 0, 0, 0],
+            cells: vec![Some(0), Some(0), Some(0), Some(0), Some(1), Some(0), Some(0), Some(0), Some(0)],
         };
         let out = despeckle(&pattern, 1);
         assert_eq!(out.width, 3);
         assert_eq!(out.height, 3);
-        assert_eq!(out.cells, vec![0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(
+            out.cells,
+            vec![
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0)
+            ]
+        );
         // No invented color: every output value already existed in the input.
-        assert!(out.cells.iter().all(|&c| pattern.cells.contains(&c)));
+        assert!(out.cells.iter().all(|c| {
+            c.map(|v| pattern.cells.contains(&Some(v)))
+                .unwrap_or(true)
+        }));
     }
 
     // 5.2 — a component larger than the threshold is left untouched.
@@ -239,7 +268,7 @@ mod tests {
         let pattern = BeadPattern {
             width: 3,
             height: 3,
-            cells: vec![1, 1, 0, 0, 0, 0, 0, 0, 0],
+            cells: vec![Some(1), Some(1), Some(0), Some(0), Some(0), Some(0), Some(0), Some(0), Some(0)],
         };
         let out = despeckle(&pattern, 1);
         assert_eq!(out.cells, pattern.cells);
@@ -255,10 +284,23 @@ mod tests {
         let pattern = BeadPattern {
             width: 3,
             height: 3,
-            cells: vec![1, 1, 2, 1, 0, 2, 1, 2, 2],
+            cells: vec![Some(1), Some(1), Some(2), Some(1), Some(0), Some(2), Some(1), Some(2), Some(2)],
         };
         let out = despeckle(&pattern, 1);
-        assert_eq!(out.cells, vec![1, 1, 2, 1, 1, 2, 1, 2, 2]);
+        assert_eq!(
+            out.cells,
+            vec![
+                Some(1),
+                Some(1),
+                Some(2),
+                Some(1),
+                Some(1),
+                Some(2),
+                Some(1),
+                Some(2),
+                Some(2)
+            ]
+        );
         // Repeated call is identical (determinism).
         assert_eq!(despeckle(&pattern, 1).cells, out.cells);
     }
@@ -270,7 +312,7 @@ mod tests {
         let pattern = BeadPattern {
             width: 2,
             height: 2,
-            cells: vec![5, 5, 5, 5],
+            cells: vec![Some(5), Some(5), Some(5), Some(5)],
         };
         assert_eq!(despeckle(&pattern, 100).cells, pattern.cells);
     }
@@ -298,14 +340,14 @@ mod tests {
         let zero_width = BeadPattern {
             width: 0,
             height: 3,
-            cells: vec![0, 1, 2],
+            cells: vec![Some(0), Some(1), Some(2)],
         };
         assert_eq!(despeckle(&zero_width, 1).cells, zero_width.cells);
         // cells.len() != width * height (would index out of bounds on neighbors).
         let mismatched = BeadPattern {
             width: 4,
             height: 4,
-            cells: vec![0, 1, 0],
+            cells: vec![Some(0), Some(1), Some(0)],
         };
         assert_eq!(despeckle(&mismatched, 1).cells, mismatched.cells);
     }
@@ -316,7 +358,7 @@ mod tests {
         let pattern = BeadPattern {
             width: 3,
             height: 3,
-            cells: vec![0, 0, 0, 0, 1, 0, 0, 0, 0],
+            cells: vec![Some(0), Some(0), Some(0), Some(0), Some(1), Some(0), Some(0), Some(0), Some(0)],
         };
         assert_eq!(despeckle(&pattern, 0).cells, pattern.cells);
     }
@@ -332,13 +374,25 @@ mod tests {
             width: 4,
             height: 3,
             cells: vec![
-                0, 0, 0, 0, //
-                0, 1, 2, 0, //
-                0, 0, 0, 0,
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(1),
+                Some(2),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
             ],
         };
         let row_major = despeckle(&pattern, 1);
-        assert_eq!(row_major.cells, vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(
+            row_major.cells,
+            vec![Some(0); 12]
+        );
 
         // Column-major scan == transpose → despeckle → transpose back.
         let col_major = transpose(&despeckle(&transpose(&pattern), 1));
@@ -351,6 +405,17 @@ mod tests {
     // small pattern + min_region maps to hardcoded expected cells (pure integer,
     // identical on arm64 and x86_64).
     #[test]
+    fn empty_cells_are_never_filled_by_despeckle() {
+        let pattern = BeadPattern {
+            width: 3,
+            height: 1,
+            cells: vec![None, Some(1), None],
+        };
+        let out = despeckle(&pattern, 1);
+        assert_eq!(out.cells, vec![None, Some(1), None]);
+    }
+
+    #[test]
     fn golden_bit_exact_integer() {
         // 4x4. A single-cell speckle (color 2) inside a color-1 block sitting on
         // a color-0 background. min_region == 1 removes only the size-1 speckle.
@@ -358,10 +423,22 @@ mod tests {
             width: 4,
             height: 4,
             cells: vec![
-                0, 0, 0, 0, //
-                0, 1, 1, 0, //
-                0, 1, 2, 0, //
-                0, 0, 0, 0,
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(1),
+                Some(1),
+                Some(0),
+                Some(0),
+                Some(1),
+                Some(2),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
             ],
         };
         let out = despeckle(&pattern, 1);
@@ -370,10 +447,22 @@ mod tests {
         assert_eq!(
             out.cells,
             vec![
-                0, 0, 0, 0, //
-                0, 1, 1, 0, //
-                0, 1, 0, 0, //
-                0, 0, 0, 0,
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(1),
+                Some(1),
+                Some(0),
+                Some(0),
+                Some(1),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
+                Some(0),
             ]
         );
         // Byte-identical across repeated calls.

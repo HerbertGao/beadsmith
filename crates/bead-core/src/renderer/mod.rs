@@ -16,8 +16,8 @@
 //! throughout as `::image::…` (a bare `image::…` would resolve to the sibling
 //! `image` module and fail to compile) — same convention as the `image` module.
 
-use ::image::codecs::png::{CompressionType, FilterType, PngEncoder};
-use ::image::{Rgb, RgbImage};
+use ::image::codecs::png::{CompressionType, FilterType as PngFilterType, PngEncoder};
+use ::image::{Rgba, RgbaImage, Rgb, RgbImage};
 
 use crate::models::BeadPattern;
 use crate::palette::Palette;
@@ -64,7 +64,10 @@ pub enum BeadShape {
 // bytes are NOT a SemVer guarantee upstream, so pinning these only buys
 // same-version byte stability + intent clarity (design D3).
 const PNG_COMPRESSION: CompressionType = CompressionType::Fast;
-const PNG_FILTER: FilterType = FilterType::Adaptive;
+const PNG_FILTER: PngFilterType = PngFilterType::Adaptive;
+
+/// Background for empty cells on the printable grid PNG.
+const GRID_EMPTY_FILL: [u8; 3] = [250, 250, 250];
 
 /// Encode an `RgbImage` to PNG bytes (8-bit RGB, non-interlaced) in memory.
 ///
@@ -80,6 +83,14 @@ fn encode_png(img: &RgbImage) -> Result<Vec<u8>, BeadError> {
     // write_with_encoder returns ImageResult<()>. Its internal assert_eq! (buffer
     // len == 3*w*h) is unreachable here: `img` is paint_*'s own RgbImage, whose
     // len is `3*out_w*out_h` by construction. We map only the Err arm (D8).
+    img.write_with_encoder(enc)
+        .map_err(|source| BeadError::ImageEncode { source })?;
+    Ok(buf)
+}
+
+fn encode_png_rgba(img: &RgbaImage) -> Result<Vec<u8>, BeadError> {
+    let mut buf = Vec::new();
+    let enc = PngEncoder::new_with_quality(&mut buf, PNG_COMPRESSION, PNG_FILTER);
     img.write_with_encoder(enc)
         .map_err(|source| BeadError::ImageEncode { source })?;
     Ok(buf)
@@ -103,9 +114,14 @@ fn cell_rgb(grid: &BeadPattern, palette: &Palette, pos: usize) -> [u8; 3] {
     // 不 panic（同 statistics D4 姿态；裸 cells[pos]/colors[idx] 会 panic，M2）。
     grid.cells
         .get(pos)
-        .and_then(|&idx| palette.colors.get(idx as usize))
+        .and_then(|c| *c)
+        .and_then(|idx| palette.colors.get(idx as usize))
         .map(|c| c.rgb)
         .unwrap_or(MISSING)
+}
+
+fn cell_empty(grid: &BeadPattern, pos: usize) -> bool {
+    grid.is_empty_at(pos)
 }
 
 // ----------------------------------------------------------------------------
@@ -115,21 +131,25 @@ fn cell_rgb(grid: &BeadPattern, palette: &Palette, pos: usize) -> [u8; 3] {
 /// Paint a no-coordinate preview: each cell is a `cell × cell` solid square at
 /// row-major position `pos = y*width + x`, colored via [`cell_rgb`]. Dimensions
 /// are already validated by [`render_preview`].
-fn paint_preview(grid: &BeadPattern, palette: &Palette, cell: u32) -> RgbImage {
+fn paint_preview(grid: &BeadPattern, palette: &Palette, cell: u32) -> RgbaImage {
     let w = grid.width;
     let h = grid.height;
-    let mut img = RgbImage::new(w * cell, h * cell);
+    let mut img = RgbaImage::new(w * cell, h * cell);
     let wu = w as usize;
     for y in 0..h {
         for x in 0..w {
-            // usize arithmetic for the row-major position (design D4 / models).
             let pos = y as usize * wu + x as usize;
-            let rgb = Rgb(cell_rgb(grid, palette, pos));
+            let color = if cell_empty(grid, pos) {
+                Rgba([0, 0, 0, 0])
+            } else {
+                let rgb = cell_rgb(grid, palette, pos);
+                Rgba([rgb[0], rgb[1], rgb[2], 255])
+            };
             let px0 = x * cell;
             let py0 = y * cell;
             for dy in 0..cell {
                 for dx in 0..cell {
-                    img.put_pixel(px0 + dx, py0 + dy, rgb);
+                    img.put_pixel(px0 + dx, py0 + dy, color);
                 }
             }
         }
@@ -202,7 +222,7 @@ pub fn render_preview(
     // Full geometry + buffer guard (u128, strict order) before any allocation.
     preview_dims_checked(grid.width, grid.height, opts.cell_size)?;
 
-    encode_png(&paint_preview(grid, palette, opts.cell_size))
+    encode_png_rgba(&paint_preview(grid, palette, opts.cell_size))
 }
 
 // ----------------------------------------------------------------------------
@@ -430,7 +450,11 @@ fn paint_grid(grid: &BeadPattern, palette: &Palette, g: &GridGeom) -> RgbImage {
     for y in 0..height {
         for x in 0..width {
             let pos = y as usize * wu + x as usize;
-            let rgb = Rgb(cell_rgb(grid, palette, pos));
+            let rgb = if cell_empty(grid, pos) {
+                Rgb(GRID_EMPTY_FILL)
+            } else {
+                Rgb(cell_rgb(grid, palette, pos))
+            };
             let px0 = g.margin_left + x * g.cell;
             let py0 = g.margin_top + y * g.cell;
             for dy in 0..g.cell {
@@ -615,7 +639,7 @@ mod tests {
         let grid = BeadPattern {
             width: w,
             height: h,
-            cells: cells.clone(),
+            cells: cells.iter().copied().map(Some).collect(),
         };
         let opts = RenderOptions {
             cell_size: c,
@@ -690,11 +714,10 @@ mod tests {
         // distinct palette so beads are not BG/THIN/BOLD/TEXT by accident.
         let rgbs = [[12u8, 34, 56], [200, 10, 10]];
         let palette = palette_with(&rgbs);
-        let cells: Vec<u16> = vec![0u16; (w * h) as usize];
         let grid = BeadPattern {
             width: w,
             height: h,
-            cells,
+            cells: vec![Some(0u16); (w * h) as usize],
         };
         let opts = RenderOptions {
             cell_size: cell,
@@ -808,7 +831,7 @@ mod tests {
         let narrow = BeadPattern {
             width: 5,
             height: 13,
-            cells: vec![0u16; 5 * 13],
+            cells: vec![Some(0u16); 5 * 13],
         };
         let nbytes = render_grid(&narrow, &palette, &opts).expect("narrow grid ok");
         let nimg = decode(&nbytes);
@@ -878,7 +901,7 @@ mod tests {
         let grid = BeadPattern {
             width: w,
             height: h,
-            cells: vec![0u16; (w * h) as usize],
+            cells: vec![Some(0u16); (w * h) as usize],
         };
         let opts = RenderOptions {
             cell_size: cell,
@@ -927,7 +950,7 @@ mod tests {
         let grid = BeadPattern {
             width: w,
             height: h,
-            cells: vec![0u16; (w * h) as usize],
+            cells: vec![Some(0u16); (w * h) as usize],
         };
         let opts = RenderOptions {
             cell_size: cell,
@@ -963,7 +986,7 @@ mod tests {
         let grid_oob = BeadPattern {
             width: 2,
             height: 1,
-            cells: vec![0, 5],
+            cells: vec![Some(0), Some(5)],
         };
         for which in ["preview", "grid"] {
             let bytes = if which == "preview" {
@@ -990,7 +1013,7 @@ mod tests {
         let grid_short = BeadPattern {
             width: 2,
             height: 1,
-            cells: vec![0], // len 1 < 2
+            cells: vec![Some(0)], // len 1 < 2
         };
         for which in ["preview", "grid"] {
             let bytes = if which == "preview" {
@@ -1023,7 +1046,7 @@ mod tests {
         let grid_any = BeadPattern {
             width: 2,
             height: 2,
-            cells: vec![0, 0, 0, 0],
+            cells: vec![Some(0), Some(0), Some(0), Some(0)],
         };
         for which in ["preview", "grid"] {
             let bytes = if which == "preview" {
@@ -1065,7 +1088,7 @@ mod tests {
         let normal = BeadPattern {
             width: 4,
             height: 4,
-            cells: vec![0u16; 16],
+            cells: vec![Some(0u16); 16],
         };
         let ok_opts = RenderOptions {
             cell_size: 5,
@@ -1221,11 +1244,10 @@ mod tests {
             cell_size: cell,
             shape: BeadShape::Square,
         };
-        let cells: Vec<u16> = vec![0, 1, 0, 1];
         let grid = BeadPattern {
             width: 2,
             height: 2,
-            cells,
+            cells: vec![Some(0), Some(1), Some(0), Some(1)],
         };
 
         // Two equal-length palettes with DIFFERENT rgb.
@@ -1283,7 +1305,7 @@ mod tests {
         let grid = BeadPattern {
             width: 3,
             height: 2,
-            cells: cells.clone(),
+            cells: cells.iter().copied().map(Some).collect(),
         };
 
         // (a) byte-equal across two calls, for preview and grid.

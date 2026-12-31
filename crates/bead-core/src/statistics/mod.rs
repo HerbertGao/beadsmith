@@ -39,12 +39,15 @@ pub fn count_colors(grid: &BeadPattern, palette: &Palette) -> Vec<ColorStat> {
     // inherently deterministic and counting stays pure-integer.
     let mut counts = vec![0u32; palette.colors.len()];
 
-    for &idx in &grid.cells {
+    for cell in &grid.cells {
+        let Some(idx) = cell else {
+            continue;
+        };
         // ponytail: 越界=传错 palette（更小/不同的调色板）。靠边界检查跳过 per-color
         // 计数（仍计入 total_beads），由 Σ count < total 这一可观测信号暴露误用；
         // 不用会在 cargo test debug 下 panic 的 debug_assert!（违 spec「不 panic」, D4）。
-        if (idx as usize) < counts.len() {
-            counts[idx as usize] += 1;
+        if (*idx as usize) < counts.len() {
+            counts[*idx as usize] += 1;
         }
     }
 
@@ -73,19 +76,17 @@ pub fn count_colors(grid: &BeadPattern, palette: &Palette) -> Vec<ColorStat> {
     stats
 }
 
-/// The total bead count of `grid` = `cells.len()`.
+/// The total bead count of `grid` — only non-empty cells.
 ///
-/// Defined as `grid.cells.len() as u32` — independent of any palette and of
-/// [`count_colors`] (design D5). When the palette precondition holds (every
-/// `cells[i]` is valid) this equals both `width * height` and the sum of
-/// `count_colors(..).count`; when it is violated (smaller palette, out-of-bounds
-/// indices) the latter degrades to `Σ count < total_beads` (design D4).
+/// Empty (`None`) cells are excluded. When every cell is filled and the palette
+/// precondition holds, this equals `width * height` and the sum of
+/// `count_colors(..).count`.
 ///
 /// **Precondition** `cells.len() <= u32::MAX` (same caller-held-invariant
 /// posture as `models`' `cells.len() == width * height`; reachable bead grids
 /// are far below this — `as u32` would truncate beyond it, design D5).
 pub fn total_beads(grid: &BeadPattern) -> u32 {
-    grid.cells.len() as u32
+    grid.cells.iter().filter(|c| c.is_some()).count() as u32
 }
 
 /// Produce the directly-copyable INIT "Summary Format" text for `grid` +
@@ -170,7 +171,7 @@ mod tests {
         let grid = BeadPattern {
             width: 2,
             height: 2,
-            cells: vec![0, 0, 2, 0],
+            cells: vec![Some(0), Some(0), Some(2), Some(0)],
         };
 
         let stats = count_colors(&grid, &palette);
@@ -213,7 +214,7 @@ mod tests {
         let grid = BeadPattern {
             width: 7,
             height: 1,
-            cells: vec![0, 1, 2, 2, 2, 3, 3],
+            cells: vec![Some(0), Some(1), Some(2), Some(2), Some(2), Some(3), Some(3)],
         };
 
         let stats = count_colors(&grid, &palette);
@@ -251,7 +252,7 @@ mod tests {
         let grid = BeadPattern {
             width: 3,
             height: 2,
-            cells: vec![0, 1, 2, 0, 1, 0],
+            cells: vec![Some(0), Some(1), Some(2), Some(0), Some(1), Some(0)],
         };
 
         let total = total_beads(&grid);
@@ -278,7 +279,7 @@ mod tests {
         let grid = BeadPattern {
             width: 5,
             height: 1,
-            cells: vec![0, 0, 0, 1, 1],
+            cells: vec![Some(0), Some(0), Some(0), Some(1), Some(1)],
         };
 
         let summary = generate_summary(&grid, &palette);
@@ -339,7 +340,7 @@ mod tests {
         let grid = BeadPattern {
             width: 4,
             height: 1,
-            cells: vec![0, 1, 2, 0],
+            cells: vec![Some(0), Some(1), Some(2), Some(0)],
         };
         // A SMALLER palette with only indices 0 and 1 -> index 2 is out of bounds.
         let smaller = palette_from(&[("A", "Aa", [1, 0, 0]), ("B", "Bb", [2, 0, 0])]);
@@ -383,10 +384,11 @@ mod tests {
         let px_grid = PixelGrid {
             width: 3,
             height: 1,
+            alphas: vec![],
             pixels: vec![[42, 42, 42], [42, 42, 42], [42, 42, 42]],
         };
         let pattern = match_pattern(&px_grid, &matcher);
-        assert_eq!(pattern.cells, vec![0, 0, 0]); // all to lowest index
+        assert_eq!(pattern.cells, vec![Some(0), Some(0), Some(0)]); // all to lowest index
         let stats_a = count_colors(&pattern, &palette);
         assert_eq!(stats_a.len(), 1);
         assert_eq!(stats_a[0].code, "A");
@@ -398,7 +400,7 @@ mod tests {
         let hand = BeadPattern {
             width: 3,
             height: 1,
-            cells: vec![0, 1, 0], // i=0 twice, j=1 once
+            cells: vec![Some(0), Some(1), Some(0)], // i=0 twice, j=1 once
         };
         let stats_b = count_colors(&hand, &palette);
         assert_eq!(
@@ -420,7 +422,7 @@ mod tests {
         let grid = BeadPattern {
             width: 3,
             height: 1,
-            cells: vec![0, 0, 1],
+            cells: vec![Some(0), Some(0), Some(1)],
         };
 
         let summary = generate_summary(&grid, &palette);
@@ -447,7 +449,7 @@ mod tests {
         let grid = BeadPattern {
             width: 5,
             height: 1,
-            cells: vec![0, 0, 0, 1, 2],
+            cells: vec![Some(0), Some(0), Some(0), Some(1), Some(2)],
         };
 
         // (a) repeated calls equal.

@@ -11,10 +11,12 @@
 //! randomness, no `rayon`, no `HashMap`/`HashSet` iteration-order leak, no
 //! `mul_add`/FMA.
 
+use crate::image::cell_is_transparent;
 use crate::matcher::{check_palette_len, srgb_to_oklab};
-use crate::models::BeadPattern;
+use crate::models::{BeadPattern, PixelGrid};
 use crate::palette::Palette;
 use crate::BeadError;
+use ::image::RgbaImage;
 
 /// Which generation front end `generate_pattern` uses (the branch itself lives
 /// in `pipeline`). `Staged` is the default staged path (`image_to_grid` →
@@ -48,6 +50,68 @@ const T: usize = 10;
 /// upsampling guard (`W < width || H < height`, i.e. `S < 1`), and
 /// `Err(BeadError::InvalidPalette)` on an empty/oversized palette (same guard as
 /// the matchers). Never panics.
+/// Build a foreground-weighted downsample grid (one cell per bead) from RGBA.
+fn rgba_to_weighted_grid(img: &RgbaImage, width: u32, height: u32) -> PixelGrid {
+    let big_w = img.width() as usize;
+    let big_h = img.height() as usize;
+    let w = width as usize;
+    let h = height as usize;
+    let mut pixels = vec![[0u8; 3]; w * h];
+    let mut alphas = vec![0u8; w * h];
+    let sx = img.width() as f32 / width as f32;
+    let sy = img.height() as f32 / height as f32;
+
+    for j in 0..h {
+        for i in 0..w {
+            let x0 = (i as f32 * sx) as u32;
+            let y0 = (j as f32 * sy) as u32;
+            let x1 = (((i + 1) as f32) * sx).ceil() as u32;
+            let y1 = (((j + 1) as f32) * sy).ceil() as u32;
+            let x1 = x1.min(img.width());
+            let y1 = y1.min(img.height());
+            let mut sum_r = 0f32;
+            let mut sum_g = 0f32;
+            let mut sum_b = 0f32;
+            let mut sum_a = 0f32;
+            let mut count = 0u32;
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let p = img.get_pixel(x, y).0;
+                    let a = p[3] as f32 / 255.0;
+                    if a <= 0.0 {
+                        continue;
+                    }
+                    sum_r += p[0] as f32 * a;
+                    sum_g += p[1] as f32 * a;
+                    sum_b += p[2] as f32 * a;
+                    sum_a += a;
+                    count += 1;
+                }
+            }
+            let idx = j * w + i;
+            if sum_a <= 0.0 {
+                pixels[idx] = [0, 0, 0];
+                alphas[idx] = 0;
+            } else {
+                let inv = 255.0 / sum_a;
+                pixels[idx] = [
+                    (sum_r * inv).min(255.0) as u8,
+                    (sum_g * inv).min(255.0) as u8,
+                    (sum_b * inv).min(255.0) as u8,
+                ];
+                alphas[idx] = (sum_a / count.max(1) as f32 * 255.0).min(255.0) as u8;
+            }
+        }
+    }
+    let _ = (big_w, big_h);
+    PixelGrid {
+        width,
+        height,
+        pixels,
+        alphas,
+    }
+}
+
 pub(crate) fn superpixel_assign(
     img: &::image::RgbImage,
     palette: &Palette,
@@ -212,8 +276,8 @@ pub(crate) fn superpixel_assign(
     // Each cell's representative color = its cluster's final (round-T) Oklab
     // centroid → nearest palette color (ΔEok² argmin, strict `<`, lowest index on
     // a tie). Cells are laid out row-major (k = j*w+i), matching BeadPattern.
-    let cells: Vec<u16> = (0..seed_count)
-        .map(|k| oklab_argmin(centroid_lab[k], &pal_lab))
+    let cells: Vec<Option<u16>> = (0..seed_count)
+        .map(|k| Some(oklab_argmin(centroid_lab[k], &pal_lab)))
         .collect();
 
     Ok(BeadPattern {
@@ -221,6 +285,31 @@ pub(crate) fn superpixel_assign(
         height,
         cells,
     })
+}
+
+/// Gerstner on RGBA: superpixels on RGB, then drop cells with low foreground alpha.
+pub(crate) fn superpixel_assign_rgba(
+    img: &RgbaImage,
+    palette: &Palette,
+    width: u32,
+    height: u32,
+) -> Result<BeadPattern, BeadError> {
+    let rgb = ::image::DynamicImage::ImageRgba8(img.clone()).into_rgb8();
+    let mut pattern = superpixel_assign(&rgb, palette, width, height)?;
+    let grid = rgba_to_weighted_grid(img, width, height);
+    pattern.cells = pattern
+        .cells
+        .into_iter()
+        .enumerate()
+        .map(|(i, c)| {
+            if cell_is_transparent(&grid, i) {
+                None
+            } else {
+                c
+            }
+        })
+        .collect();
+    Ok(pattern)
 }
 
 /// Nearest palette color to an Oklab coordinate: ΔEok² (`(ΔL)²+(Δa)²+(Δb)²`, not
@@ -305,10 +394,10 @@ mod tests {
         assert_eq!(pat.width, w);
         assert_eq!(pat.height, h);
         assert_eq!(pat.cells.len() as u32, w * h);
-        assert!(pat
-            .cells
-            .iter()
-            .all(|&c| (c as usize) < palette.colors.len()));
+        assert!(pat.cells.iter().all(|c| {
+            c.map(|i| (i as usize) < palette.colors.len())
+                .unwrap_or(true)
+        }));
     }
 
     // 6.2 — same-machine repeated generation is byte-for-byte equal.
@@ -331,10 +420,10 @@ mod tests {
         let img = gradient_img(24, 24);
         let palette = rgb_bw_palette();
         let pat = superpixel_assign(&img, &palette, 6, 6).expect("must generate");
-        assert!(pat
-            .cells
-            .iter()
-            .all(|&c| (c as usize) < palette.colors.len()));
+        assert!(pat.cells.iter().all(|c| {
+            c.map(|i| (i as usize) < palette.colors.len())
+                .unwrap_or(true)
+        }));
     }
 
     // 6.6 — upsampling guard: target > source (S < 1) → Err(InvalidImage) whose
@@ -381,14 +470,17 @@ mod tests {
         assert!(
             pat.cells
                 .iter()
-                .all(|&c| (c as usize) < palette.colors.len()),
+                .all(|c| {
+                    c.map(|i| (i as usize) < palette.colors.len())
+                        .unwrap_or(true)
+                }),
             "no undefined/out-of-board cell after seed drift"
         );
         // Assignment-sensitive: the ramp must resolve to more than one palette
         // color; a broken assignment (all pixels folding into one cluster) would
         // collapse this to a single distinct cell.
         assert!(
-            pat.cells.iter().any(|&c| c != pat.cells[0]),
+            pat.cells.iter().any(|c| c != &pat.cells[0]),
             "ramp input must yield more than one distinct cell (assignment varies, not collapsed)"
         );
         // reproducible (deterministic tie-break).
@@ -426,8 +518,8 @@ mod tests {
         for j in 0..h as usize {
             let left = pat.cells[j * w as usize];
             let right = pat.cells[j * w as usize + (w as usize - 1)];
-            assert_eq!(left, 0, "leftmost cell should snap to red");
-            assert_eq!(right, 2, "rightmost cell should snap to blue");
+            assert_eq!(left, Some(0), "leftmost cell should snap to red");
+            assert_eq!(right, Some(2), "rightmost cell should snap to blue");
         }
     }
 }

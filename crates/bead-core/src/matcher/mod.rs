@@ -17,6 +17,7 @@
 //! `ColorMatcher` must stay object-safe (D2): it is used as `&dyn ColorMatcher`
 //! here and `Box<dyn>` in the M6 pipeline.
 
+use crate::image::cell_is_transparent;
 use crate::models::{BeadPattern, PixelGrid};
 use crate::palette::Palette;
 use crate::BeadError;
@@ -305,10 +306,17 @@ impl ColorMatcher for OklabMatcher {
 /// `width == 0` or `height == 0` (empty `pixels` under the precondition)
 /// correctly yields `cells.len() == 0`.
 pub fn match_pattern(grid: &PixelGrid, matcher: &dyn ColorMatcher) -> BeadPattern {
-    let cells: Vec<u16> = grid
+    let cells: Vec<Option<u16>> = grid
         .pixels
         .iter()
-        .map(|px| matcher.find_best_match(*px))
+        .enumerate()
+        .map(|(i, px)| {
+            if cell_is_transparent(grid, i) {
+                None
+            } else {
+                Some(matcher.find_best_match(*px))
+            }
+        })
         .collect();
     BeadPattern {
         width: grid.width,
@@ -445,6 +453,7 @@ mod tests {
         let grid = PixelGrid {
             width: 2,
             height: 2,
+            alphas: vec![],
             pixels: vec![
                 [0, 0, 0],       // -> 0
                 [255, 255, 255], // -> 1
@@ -459,15 +468,25 @@ mod tests {
         assert_eq!(pattern.cells.len(), 4);
 
         // spot-check a cell: cells[i] == find_best_match(pixels[i])
-        assert_eq!(pattern.cells[0], matcher.find_best_match(grid.pixels[0]));
-        assert_eq!(pattern.cells[3], matcher.find_best_match(grid.pixels[3]));
-        assert_eq!(pattern.cells, vec![0, 1, 0, 1]);
+        assert_eq!(
+            pattern.cells[0],
+            Some(matcher.find_best_match(grid.pixels[0]))
+        );
+        assert_eq!(
+            pattern.cells[3],
+            Some(matcher.find_best_match(grid.pixels[3]))
+        );
+        assert_eq!(
+            pattern.cells,
+            vec![Some(0), Some(1), Some(0), Some(1)]
+        );
 
         // degenerate grid: width == 0 (empty pixels under the precondition) ->
         // cells.len() == 0, no panic.
         let empty = PixelGrid {
             width: 0,
             height: 5,
+            alphas: vec![],
             pixels: vec![],
         };
         let empty_pattern = match_pattern(&empty, &matcher);
@@ -491,6 +510,7 @@ mod tests {
         let grid = PixelGrid {
             width: 3,
             height: 2,
+            alphas: vec![],
             pixels: vec![
                 [0, 0, 0],       // exact hit -> 0
                 [255, 255, 255], // exact hit -> 1
@@ -510,7 +530,10 @@ mod tests {
         // (2) cross-arch bit-exact golden. Pure integer math -> identical on
         // arm64 and x86_64, so the expected Vec<u16> can be hardcoded.
         // ponytail: 整数匹配跨架构位精确，可硬编码 golden；M2 Lanczos3 f32 才不敢
-        assert_eq!(first.cells, vec![0, 1, 2, 0, 1, 0]);
+        assert_eq!(
+            first.cells,
+            vec![Some(0), Some(1), Some(2), Some(0), Some(1), Some(0)]
+        );
         assert_eq!(first.width, 3);
         assert_eq!(first.height, 2);
     }
@@ -723,6 +746,7 @@ mod tests {
         let grid = PixelGrid {
             width: 3,
             height: 2,
+            alphas: vec![],
             pixels: vec![
                 [0, 0, 0],
                 [255, 255, 255],

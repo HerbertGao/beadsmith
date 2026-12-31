@@ -19,7 +19,12 @@ enum PatternFileParser {
     static func parse(patternJson: String) throws -> (BeadPatternDto, [ColorStatDto], String) {
         let data = Data(patternJson.utf8)
         let decoded = try JSONDecoder().decode(FileShape.self, from: data)
-        let pattern = BeadPatternDto(width: decoded.width, height: decoded.height, cells: decoded.cells)
+        let pattern = BeadPatternDto(
+            width: decoded.width,
+            height: decoded.height,
+            cells: decoded.cells,
+            cellEmpty: Array(repeating: false, count: decoded.cells.count)
+        )
         let stats = decoded.stats.map { ColorStatDto(code: $0.code, name: $0.name, count: $0.count) }
         return (pattern, stats, decoded.brand)
     }
