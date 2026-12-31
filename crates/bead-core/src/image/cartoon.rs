@@ -62,6 +62,9 @@ const OUTLINE_PRIO_FLOOR: u32 = 112;
 const OUTLINE_LUMA_DELTA: u32 = 28;
 /// Secondary must be ≤ this share of the dominant mass when flipping bright glyphs or highlights.
 const SECONDARY_MAX_DOM_SHARE_PERMILLE: u32 = 720;
+/// On very dark dominant fills, highlights flip more easily — use a tighter cap than mid-tones.
+const HIGHLIGHT_DARK_BASE_LUMA: u32 = 55;
+const HIGHLIGHT_DARK_BASE_MAX_DOM_SHARE_PERMILLE: u32 = 600;
 
 /// Upper weighted median (deterministic tie: first channel value that crosses half mass).
 fn weighted_median(values: &[(u8, u64)]) -> u8 {
@@ -282,12 +285,17 @@ fn summarize_cell(samples: &[CellSample]) -> [u8; 3] {
             if replace {
                 best_line = Some((rgb, mass));
             }
-        } else if lu > base_luma + HIGHLIGHT_LUMA_ABOVE
-            && base_luma >= 55
-            && mass.saturating_mul(1000)
-                <= dom_w.saturating_mul(SECONDARY_MAX_DOM_SHARE_PERMILLE as u64)
-            && meets_permille(mass, total_weight, HIGHLIGHT_MIN_PERMILLE)
-        {
+        } else if lu > base_luma + HIGHLIGHT_LUMA_ABOVE {
+            let highlight_share_cap = if base_luma < HIGHLIGHT_DARK_BASE_LUMA {
+                HIGHLIGHT_DARK_BASE_MAX_DOM_SHARE_PERMILLE
+            } else {
+                SECONDARY_MAX_DOM_SHARE_PERMILLE
+            };
+            if mass.saturating_mul(1000) > dom_w.saturating_mul(highlight_share_cap as u64)
+                || !meets_permille(mass, total_weight, HIGHLIGHT_MIN_PERMILLE)
+            {
+                continue;
+            }
             let replace = match best_hi {
                 None => true,
                 Some((prev_rgb, prev_w)) => {
@@ -600,6 +608,22 @@ mod tests {
         let (x0, y0, x1, y1) = (0u32, 0, 2, 1);
         assert_eq!(sample_weight(0, 0, x0, y0, x1, y1), 2);
         assert_eq!(sample_weight(1, 0, x0, y0, x1, y1), 2);
+    }
+
+    #[test]
+    fn white_highlight_on_very_dark_fill_can_win() {
+        let mut samples = Vec::new();
+        for _ in 0..80 {
+            samples.push(([35, 28, 22], 1, 0));
+        }
+        for _ in 0..20 {
+            samples.push(([250, 248, 245], 1, 0));
+        }
+        let rgb = summarize_cell(&samples);
+        assert!(
+            test_luma(rgb) > 200,
+            "20% white highlight on dark fill should paint, got {rgb:?}"
+        );
     }
 
     #[test]
